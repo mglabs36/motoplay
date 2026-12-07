@@ -136,6 +136,47 @@ class ScreenshotTest {
     @Test fun p04_tema_aydinlik() { Store.updateSettings { it.copy(themeId = "light", gaugeStyle = GaugeStyle.DIGITAL) }; root("04_tema_aydinlik"); Store.updateSettings { it.copy(themeId = "sport", gaugeStyle = GaugeStyle.ANALOG) } }
     @Test fun p05_tema_retro() { Store.updateSettings { it.copy(themeId = "retro") }; root("05_tema_retro"); Store.updateSettings { it.copy(themeId = "sport") } }
 
+
+    private fun gaugePage(name: String, vararg items: Triple<com.motoplay.app.data.WidgetType, Int, Int>) {
+        val pr = Store.activeProfile
+        val page = com.motoplay.app.data.DashPage(name = "Test", icon = com.motoplay.app.data.PageIcon.DASH,
+            widgets = items.map { com.motoplay.app.data.WidgetItem(type = it.first, w = it.second, h = it.third) })
+        Store.updateActiveProfile { it.copy(pages = listOf(page) + it.pages) }
+        root(name)
+        Store.updateActiveProfile { pr }
+    }
+    @Test fun g01_gostergeler1() = gaugePage("42_gostergeler_1",
+        Triple(com.motoplay.app.data.WidgetType.SPEED_SPORT, 2, 2), Triple(com.motoplay.app.data.WidgetType.SPEED_CLASSIC, 1, 2) .let { Triple(it.first, 1, 1) },
+        Triple(com.motoplay.app.data.WidgetType.SPEED_NEON, 1, 1), Triple(com.motoplay.app.data.WidgetType.SPEED_LCD, 1, 1), Triple(com.motoplay.app.data.WidgetType.SPEED_RING, 1, 1))
+    @Test fun g02_gostergeler2() = gaugePage("43_gostergeler_2",
+        Triple(com.motoplay.app.data.WidgetType.SPEED_CHRONO, 2, 2), Triple(com.motoplay.app.data.WidgetType.SPEED_HUD, 1, 2) .let { Triple(it.first, 1, 1) },
+        Triple(com.motoplay.app.data.WidgetType.RANGE_GAUGE, 1, 1), Triple(com.motoplay.app.data.WidgetType.SPEED_RACE, 2, 1))
+    @Test fun g03_gostergeler3() = gaugePage("44_gostergeler_3",
+        Triple(com.motoplay.app.data.WidgetType.SPEED_GRAPH, 2, 1), Triple(com.motoplay.app.data.WidgetType.HEADING_TAPE, 2, 1),
+        Triple(com.motoplay.app.data.WidgetType.TEMP, 1, 1), Triple(com.motoplay.app.data.WidgetType.WIND, 1, 1), Triple(com.motoplay.app.data.WidgetType.ACCEL, 1, 1), Triple(com.motoplay.app.data.WidgetType.GROUP, 1, 1).let { Triple(com.motoplay.app.data.WidgetType.TODAY, 1, 1) })
+    @Test fun s40_istatistik() = show("45_istatistik") { com.motoplay.app.ui.screens.StatsScreen() }
+    @Test fun s41_grup() = show("46_grup") { com.motoplay.app.ui.screens.GroupScreen() }
+    @Test fun s42_masraf() {
+        val d = 86_400_000L; val n = System.currentTimeMillis()
+        Store.updateSettings { it.copy(expenses = listOf(
+            com.motoplay.app.data.Expense(time = n - 3 * d, category = "Bakım", amount = 2450f, note = "Yağ + filtre"),
+            com.motoplay.app.data.Expense(time = n - 40 * d, category = "Parça", amount = 3800f, note = "Zincir dişli seti"),
+            com.motoplay.app.data.Expense(time = n - 95 * d, category = "Sigorta", amount = 5200f),
+            com.motoplay.app.data.Expense(time = n - 150 * d, category = "Ekipman", amount = 7400f, note = "Kask"))) }
+        show("47_masraflar") { com.motoplay.app.ui.screens.ExpensesScreen() }
+    }
+    @Test fun s43_belgeler() {
+        val d = 86_400_000L; val n = System.currentTimeMillis()
+        Store.updateSettings { it.copy(docs = listOf(
+            com.motoplay.app.data.DocItem(name = "Trafik sigortası", expiry = n + 12 * d, note = "Poliçe 12345"),
+            com.motoplay.app.data.DocItem(name = "Araç muayenesi", expiry = n + 210 * d),
+            com.motoplay.app.data.DocItem(name = "Ehliyet", expiry = n - 4 * d))) }
+        show("48_belgeler") { com.motoplay.app.ui.screens.DocsScreen() }
+    }
+    @Test fun s44_temalar_gosterge() = show("49_gosterge_secici") { com.motoplay.app.ui.screens.ThemesScreen() }
+    @Config(qualifiers = "w412dp-h892dp-port-xhdpi")
+    @Test fun s45_nav_arama() = show("50_nav_dikey") { com.motoplay.app.ui.screens.NavigationScreen() }
+
     @Test fun p06_surus_sayfasi() {
         val pr = Store.activeProfile
         Store.updateActiveProfile { it.copy(pages = it.pages.drop(2) + it.pages.take(2)) }
