@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -276,10 +277,12 @@ private fun StatusBar(onClick: () -> Unit) {
         if (sys.headset) { Icon(Icons.Filled.Headset, "Kulaklık bağlı", tint = p.accent, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)) }
         Icon(if (ride.hasFix) Icons.Filled.GpsFixed else Icons.Filled.GpsNotFixed, "GPS", tint = if (ride.hasFix) p.good else p.warn, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
-        Icon(if (sys.charging) Icons.Filled.BatteryChargingFull else Icons.Filled.BatteryStd, null,
-            tint = if (sys.battery in 0..19 && !sys.charging) p.danger else p.muted, modifier = Modifier.size(20.dp).rotate(90f))
-        Text("${sys.battery}%", color = p.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.width(10.dp))
+        if (sys.battery >= 0) {
+            Icon(if (sys.charging) Icons.Filled.BatteryChargingFull else Icons.Filled.BatteryStd, null,
+                tint = if (sys.battery in 0..19 && !sys.charging) p.danger else p.muted, modifier = Modifier.size(20.dp).rotate(90f))
+            Text("${sys.battery}%", color = p.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(10.dp))
+        }
         Icon(Icons.Filled.ExpandMore, "Hızlı ayarlar", tint = p.muted, modifier = Modifier.size(22.dp))
     }
 }
@@ -308,7 +311,7 @@ private fun Dock(landscape: Boolean, pages: List<DashPage>, pagerState: PagerSta
     val actions = LocalActions.current
     val np by com.motoplay.app.media.MediaHub.now.collectAsState()
     val scope = rememberCoroutineScope()
-    val btn = if (landscape) 62.dp else 56.dp
+    val btn = 56.dp
 
     @Composable
     fun DockIcon(icon: ImageVector, desc: String, selected: Boolean = false, round: Boolean = false, onClick: () -> Unit) {
@@ -333,23 +336,29 @@ private fun Dock(landscape: Boolean, pages: List<DashPage>, pagerState: PagerSta
         }
     }
 
-    val content: @Composable (Modifier) -> Unit = { spacer ->
-        if (showPages && (landscape || pages.size <= 4)) pages.forEachIndexed { i, pg ->
+    val pageButtons: @Composable () -> Unit = {
+        if (showPages) pages.forEachIndexed { i, pg ->
             DockIcon(pageIcon(pg.icon), pg.name, selected = pagerState.currentPage == i) { scope.launch { pagerState.animateScrollToPage(i) } }
         }
-        Spacer(spacer)
+    }
+    val fixed: @Composable () -> Unit = {
         NowPlaying()
         DockIcon(Icons.Filled.Mic, "Sesli komut", round = true) { actions.voice() }
         DockIcon(Icons.Filled.Apps, "Uygulamalar") { actions.open(Screen.Apps) }
     }
-    val bg = Modifier.background(Brush.horizontalGradient(listOf(p.surface.copy(alpha = 0.97f), p.bg.copy(alpha = 0.9f))))
-    if (landscape) Column(bg.fillMaxHeight().width(92.dp).padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Image(painterResource(com.motoplay.app.R.drawable.motoplay_logo), "MotoPlay", contentScale = ContentScale.Crop, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)))
-        content(Modifier.weight(1f))
+    if (landscape) Column(Modifier.background(p.surface.copy(alpha = 0.97f)).fillMaxHeight().width(84.dp).padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)) { pageButtons() }
+        Box(Modifier.width(48.dp).height(1.dp).background(p.stroke))
+        fixed()
     }
     else Row(Modifier.background(p.surface.copy(alpha = 0.97f)).fillMaxWidth().height(84.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) { content(Modifier.weight(1f)) }
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { pageButtons() }
+        Box(Modifier.width(1.dp).height(48.dp).background(p.stroke))
+        fixed()
+    }
 }
 
 @Composable

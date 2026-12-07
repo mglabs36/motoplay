@@ -117,6 +117,7 @@ fun OsmMap(
             val m = Marker(mv).apply {
                 position = GeoPoint(pl.lat, pl.lon)
                 title = pl.name
+                icon = androidx.core.content.ContextCompat.getDrawable(mv.context, com.motoplay.app.R.drawable.ic_map_pin)
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                 if (onMarkerClick != null) setOnMarkerClickListener { _, _ -> onMarkerClick(pl); true }
             }

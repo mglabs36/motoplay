@@ -672,26 +672,28 @@ private fun TripMeterCard(w: Int, modifier: Modifier) {
         Column(Modifier.fillMaxSize()) {
             CardLabel("Trip", Icons.Filled.Straighten)
             Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-                TripCol("A", a, onReset = { Store.resetTrip(true, live) })
+                TripCol("A", a, small = w < 2, onReset = { Store.resetTrip(true, live) })
                 if (w >= 2) {
                     Box(Modifier.width(1.dp).fillMaxHeight(0.6f).background(p.stroke))
-                    TripCol("B", b, onReset = { Store.resetTrip(false, live) })
+                    TripCol("B", b, small = false, onReset = { Store.resetTrip(false, live) })
                 }
             }
-            Text("Sıfırlamak için uzun bas", color = p.muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Text("Sıfırlamak için iki kez dokun", color = p.muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally), maxLines = 1)
         }
     }
 }
 
 @Composable
-private fun TripCol(name: String, km: Double, onReset: () -> Unit) {
+private fun TripCol(name: String, km: Double, small: Boolean, onReset: () -> Unit) {
     val p = LocalPalette.current
     var armed by remember { mutableStateOf(false) }
     LaunchedEffect(armed) { if (armed) { delay(2500); armed = false } }
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pressable { if (armed) { onReset(); armed = false } else armed = true }) {
-        Pill(if (armed) "SIFIRLA?" else name, if (armed) p.danger else p.accent, filled = armed)
-        Text(if (km < 100) "%.1f".format(km) else "%.0f".format(km), color = p.text, fontSize = 36.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
-        Text("KM", color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Pill(if (armed) "SIFIRLA?" else "TRIP $name", if (armed) p.danger else p.accent, filled = armed)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(if (km < 100) "%.1f".format(km) else "%.0f".format(km), color = p.text, fontSize = if (small) 32.sp else 38.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
+            Text(" KM", color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
+        }
     }
 }
 
