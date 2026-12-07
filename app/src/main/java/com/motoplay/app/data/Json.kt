@@ -48,6 +48,10 @@ object Json {
         put("bikePhotoPath", s.bikePhotoPath ?: ""); put("tankLiters", s.tankLiters.toDouble())
         put("odoBaseKm", s.odoBaseKm); put("odoBaseTrackedM", s.odoBaseTrackedM); put("totalTrackedM", s.totalTrackedM)
         put("activeProfileId", s.activeProfileId); put("onboarded", s.onboarded)
+        put("layoutVersion", s.layoutVersion)
+        put("tripAResetM", s.tripAResetM); put("tripAResetAt", s.tripAResetAt)
+        put("tripBResetM", s.tripBResetM); put("tripBResetAt", s.tripBResetAt)
+        put("speedAlarm", s.speedAlarm); put("sunMode", s.sunMode); put("rainAlerts", s.rainAlerts); put("haptics", s.haptics)
     }
 
     fun settings(o: JSONObject): AppSettings {
@@ -111,6 +115,15 @@ object Json {
             totalTrackedM = dbl("totalTrackedM", d.totalTrackedM),
             activeProfileId = str("activeProfileId", d.activeProfileId),
             onboarded = bool("onboarded", d.onboarded),
+            layoutVersion = int("layoutVersion", 0),
+            tripAResetM = dbl("tripAResetM", 0.0),
+            tripAResetAt = if (o.has("tripAResetAt")) o.optLong("tripAResetAt") else 0L,
+            tripBResetM = dbl("tripBResetM", 0.0),
+            tripBResetAt = if (o.has("tripBResetAt")) o.optLong("tripBResetAt") else 0L,
+            speedAlarm = int("speedAlarm", 0),
+            sunMode = bool("sunMode", false),
+            rainAlerts = bool("rainAlerts", true),
+            haptics = bool("haptics", true),
         )
     }
 

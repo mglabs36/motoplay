@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -23,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
@@ -74,43 +76,44 @@ fun AppsScreen() {
     val p = LocalPalette.current
     data class Tile(val title: String, val icon: ImageVector, val color: Color? = null, val act: () -> Unit)
     val tiles = listOf(
-        Tile("Navigasyon", Icons.Filled.Navigation) { a.open(Screen.Navigation) },
-        Tile("Yakındakiler", Icons.Filled.LocalGasStation) { a.open(Screen.Nearby()) },
-        Tile("Müzik", Icons.Filled.MusicNote) { a.open(Screen.Music) },
-        Tile("Sürüşlerim", Icons.Filled.Timeline) { a.open(Screen.Trips) },
-        Tile("Performans", Icons.Filled.Speed) { a.open(Screen.Performance) },
-        Tile("HUD modu", Icons.Filled.Flip) { a.open(Screen.Hud) },
-        Tile("Park yerim", Icons.Filled.LocalParking) {
+        Tile("Navigasyon", Icons.Filled.Navigation, Color(0xFF2F80ED)) { a.open(Screen.Navigation) },
+        Tile("Yakındakiler", Icons.Filled.LocalGasStation, Color(0xFF00B894)) { a.open(Screen.Nearby()) },
+        Tile("Müzik", Icons.Filled.MusicNote, Color(0xFFFF2D55)) { a.open(Screen.Music) },
+        Tile("Sürüşlerim", Icons.Filled.Timeline, Color(0xFF5856D6)) { a.open(Screen.Trips) },
+        Tile("Performans", Icons.Filled.Speed, Color(0xFFFF6A00)) { a.open(Screen.Performance) },
+        Tile("HUD modu", Icons.Filled.Flip, Color(0xFF00C7BE)) { a.open(Screen.Hud) },
+        Tile("Park yerim", Icons.Filled.LocalParking, Color(0xFF007AFF)) {
             val st = Store.settings.value
             st.parked?.let { Nav.navigate(ctx, it.lat, it.lon, walking = true) } ?: RideRepo.send(RideRepo.Command.SaveParking)
         },
-        Tile("Park kaydet", Icons.Filled.AddLocation) { RideRepo.send(RideRepo.Command.SaveParking) },
-        Tile("Konum paylaş", Icons.Filled.Share) {
+        Tile("Konum paylaş", Icons.Filled.Share, Color(0xFF34C759)) {
             val s = RideRepo.state.value
             if (s.lat.isNaN()) ctx.toast("Konum henüz alınamadı") else Nav.share(ctx, "Konumum: " + Geo.mapsLink(s.lat, s.lon))
         },
-        Tile("Yakıt", Icons.Filled.LocalGasStation) { a.open(Screen.Fuel) },
-        Tile("Bakım", Icons.Filled.Build) { a.open(Screen.Maintenance) },
-        Tile("Motorum", Icons.Filled.TwoWheeler) { a.open(Screen.Bike) },
-        Tile("Acil durum", Icons.Filled.Warning, p.danger) { a.open(Screen.Emergency) },
-        Tile("Kişiler", Icons.Filled.Contacts) { a.open(Screen.Contacts) },
-        Tile("Temalar", Icons.Filled.Palette) { a.open(Screen.Themes) },
-        Tile("Düzen", Icons.Filled.Dashboard) { a.open(Screen.Layout) },
-        Tile("Sayfaları düzenle", Icons.Filled.Edit) { a.back(); a.enterEdit() },
-        Tile("Ayarlar", Icons.Filled.Settings) { a.open(Screen.Settings) },
+        Tile("Yakıt", Icons.Filled.LocalGasStation, Color(0xFFFFB300)) { a.open(Screen.Fuel) },
+        Tile("Bakım", Icons.Filled.Build, Color(0xFF8E8E93)) { a.open(Screen.Maintenance) },
+        Tile("Motorum", Icons.Filled.TwoWheeler, Color(0xFFAF52DE)) { a.open(Screen.Bike) },
+        Tile("Acil durum", Icons.Filled.Warning, Color(0xFFFF3B30)) { a.open(Screen.Emergency) },
+        Tile("Kişiler", Icons.Filled.Contacts, Color(0xFF30B0C7)) { a.open(Screen.Contacts) },
+        Tile("Temalar", Icons.Filled.Palette, Color(0xFFFF2BD6)) { a.open(Screen.Themes) },
+        Tile("Düzen", Icons.Filled.Dashboard, Color(0xFF5AC8FA)) { a.open(Screen.Layout) },
+        Tile("Düzenle", Icons.Filled.Edit, Color(0xFF64D2FF)) { a.back(); a.enterEdit() },
+        Tile("Hızlı ayarlar", Icons.Filled.Tune, Color(0xFFFF9F0A)) { a.open(Screen.Quick) },
+        Tile("Yedekleme", Icons.Filled.Backup, Color(0xFF32D74B)) { a.open(Screen.Backup) },
+        Tile("Ayarlar", Icons.Filled.Settings, Color(0xFF636366)) { a.open(Screen.Settings) },
     )
-    ScreenScaffold("Uygulamalar", onBack = a.back, scroll = false) {
-        LazyVerticalGrid(GridCells.Adaptive(140.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    ScreenScaffold("Uygulamalar", onBack = a.back, scroll = false, maxWidth = 1200.dp) {
+        LazyVerticalGrid(GridCells.Adaptive(118.dp), verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
             items(tiles) { t ->
-                Column(
-                    Modifier.height(130.dp).clip(RoundedCornerShape(24.dp)).background(p.surface).clickable { t.act() }.padding(12.dp),
-                    verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(Modifier.size(60.dp).clip(RoundedCornerShape(18.dp)).background((t.color ?: p.accent).copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                        Icon(t.icon, null, tint = t.color ?: p.accent, modifier = Modifier.size(34.dp))
+                Column(Modifier.pressable { t.act() }.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    val c = t.color ?: p.accent
+                    Box(Modifier.size(76.dp).clip(RoundedCornerShape(22.dp)).background(Brush.verticalGradient(listOf(lerpColor(c, Color.White, 0.12f), lerpColor(c, Color.Black, 0.22f)))),
+                        contentAlignment = Alignment.Center) {
+                        Icon(t.icon, null, tint = Color.White, modifier = Modifier.size(40.dp))
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text(t.title, color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2)
+                    Text(t.title, color = p.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1)
                 }
             }
         }
@@ -130,16 +133,23 @@ fun NavigationScreen() {
     var results by remember { mutableStateOf<List<OsmApi.SearchResult>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<OsmApi.SearchResult?>(null) }
+    var preview by remember { mutableStateOf<OsmApi.Route?>(null) }
+    var previewLoading by remember { mutableStateOf(false) }
+    val previewPts = remember(preview, s.route) {
+        (preview?.points ?: s.route).map { TripPoint(it.first, it.second, 0L, 0f, 0f) }.ifEmpty { null }
+    }
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
 
     val favMarkers = listOfNotNull(st.home, st.work, st.parked) + st.savedPlaces + listOfNotNull(selected?.let { Place(it.name, it.lat, it.lon) })
 
     val map: @Composable (Modifier) -> Unit = { m ->
         Box(m.clip(RoundedCornerShape(20.dp))) {
-            OsmMap(Modifier.fillMaxSize(), s.lat, s.lon, dark = !p.isLight, accent = p.accent, interactive = true, follow = selected == null,
-                zoom = 15.0, markers = favMarkers, onMarkerClick = { pl -> Nav.navigate(ctx, pl.lat, pl.lon) })
+            key(previewPts?.size ?: 0) {
+                OsmMap(Modifier.fillMaxSize(), s.lat, s.lon, dark = !p.isLight, accent = p.accent, interactive = true, follow = selected == null && previewPts == null,
+                    zoom = 15.0, markers = favMarkers + listOfNotNull(s.destination), route = previewPts, onMarkerClick = { pl -> Nav.navigate(ctx, pl.lat, pl.lon) })
+            }
             Row(Modifier.align(Alignment.BottomStart).padding(10.dp).clip(RoundedCornerShape(12.dp)).background(p.bg.copy(alpha = 0.85f)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${s.speedKmh.roundToInt()} km/s", color = p.text, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                Text("${s.speedKmh.roundToInt()} km/sa", color = p.text, fontSize = 24.sp, fontWeight = FontWeight.Black)
                 s.speedLimit?.let { Spacer(Modifier.width(10.dp)); LimitSign(it, Modifier.size(40.dp)) }
             }
         }
@@ -163,25 +173,63 @@ fun NavigationScreen() {
             if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             items(results) { r ->
                 val d = if (!s.lat.isNaN()) Fmt.km(Geo.distanceM(s.lat, s.lon, r.lat, r.lon).toDouble()) else ""
-                SettingRow(r.name.split(",").take(2).joinToString(","), "$d • " + r.name.split(",").drop(2).take(2).joinToString(","), Icons.Filled.Place, onClick = { selected = r }) {
+                SettingRow(r.name.split(",").take(2).joinToString(","), "$d • " + r.name.split(",").drop(2).take(2).joinToString(","), Icons.Filled.Place, onClick = { selected = r; preview = null }) {
                     RoundIconButton(Icons.Filled.Navigation, size = 52.dp, filled = true) { Nav.navigate(ctx, r.lat, r.lon) }
+                }
+            }
+            s.destination?.let { d ->
+                item {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.accent.copy(alpha = 0.14f)).border(1.dp, p.accent.copy(alpha = 0.5f), RoundedCornerShape(18.dp)).padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        IconTile(Icons.Filled.Flag)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Aktif rota: ${d.name}", color = p.text, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text((s.destRemainingM?.let { Fmt.km(it) } ?: "hesaplanıyor…") + (s.destEtaMs?.let { " • varış " + Fmt.time(it) } ?: ""), color = p.muted, fontSize = 13.sp)
+                        }
+                        TextButton(onClick = { RideRepo.send(RideRepo.Command.ClearDestination) }) { Text("İptal", color = p.danger) }
+                    }
                 }
             }
             selected?.let { sel ->
                 item {
-                    Column(Modifier.clip(RoundedCornerShape(16.dp)).background(p.surface2).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(sel.name, color = p.text, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            BigButton("Ev yap", Icons.Filled.Home, Modifier.weight(1f), filled = false, height = 52.dp) {
-                                Store.updateSettings { it.copy(home = Place("Ev", sel.lat, sel.lon)) }; ctx.toast("Ev kaydedildi")
-                            }
-                            BigButton("İş yap", Icons.Filled.Work, Modifier.weight(1f), filled = false, height = 52.dp) {
-                                Store.updateSettings { it.copy(work = Place("İş", sel.lat, sel.lon)) }; ctx.toast("İş kaydedildi")
+                    Column(Modifier.clip(RoundedCornerShape(18.dp)).background(p.surface2).border(1.dp, p.stroke, RoundedCornerShape(18.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(sel.name.split(",").first(), color = p.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(sel.name.split(",").drop(1).take(3).joinToString(",").trim(), color = p.muted, fontSize = 13.sp, maxLines = 2)
+                        val pv = preview
+                        if (pv != null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            StatTile("Mesafe", Fmt.km(pv.distanceM), Modifier.weight(1f))
+                            StatTile("Süre", "${(pv.durationS / 60).roundToInt()} dk", Modifier.weight(1f))
+                            StatTile("Varış", Fmt.time(System.currentTimeMillis() + (pv.durationS * 1000).toLong()), Modifier.weight(1f))
+                        } else BigButton(if (previewLoading) "Hesaplanıyor…" else "Rotayı önizle", Icons.Filled.Route, Modifier.fillMaxWidth(), filled = false, height = 52.dp) {
+                            if (s.lat.isNaN()) { ctx.toast("Konum bekleniyor"); return@BigButton }
+                            previewLoading = true
+                            scope.launch {
+                                preview = runCatching { OsmApi.route(s.lat, s.lon, sel.lat, sel.lon) }.getOrElse { ctx.toast("Rota alınamadı"); null }
+                                previewLoading = false
                             }
                         }
-                        BigButton("Favorilere ekle", Icons.Filled.Star, Modifier.fillMaxWidth(), filled = false, height = 52.dp) {
-                            Store.updateSettings { it.copy(savedPlaces = it.savedPlaces + Place(sel.name.split(",").first(), sel.lat, sel.lon)) }
-                            ctx.toast("Favorilere eklendi")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BigButton("Panelde takip", Icons.Filled.Flag, Modifier.weight(1f), height = 52.dp) {
+                                RideRepo.send(RideRepo.Command.SetDestination(Place(sel.name.split(",").first(), sel.lat, sel.lon)))
+                                ctx.toast("Rota panele eklendi"); a.back()
+                            }
+                            BigButton("Sesli yol tarifi", Icons.Filled.Navigation, Modifier.weight(1f), height = 52.dp, filled = false) {
+                                RideRepo.send(RideRepo.Command.SetDestination(Place(sel.name.split(",").first(), sel.lat, sel.lon)))
+                                Nav.navigate(ctx, sel.lat, sel.lon)
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BigButton("Ev", Icons.Filled.Home, Modifier.weight(1f), filled = false, height = 46.dp) {
+                                Store.updateSettings { it.copy(home = Place("Ev", sel.lat, sel.lon)) }; ctx.toast("Ev kaydedildi")
+                            }
+                            BigButton("İş", Icons.Filled.Work, Modifier.weight(1f), filled = false, height = 46.dp) {
+                                Store.updateSettings { it.copy(work = Place("İş", sel.lat, sel.lon)) }; ctx.toast("İş kaydedildi")
+                            }
+                            BigButton("Favori", Icons.Filled.Star, Modifier.weight(1f), filled = false, height = 46.dp) {
+                                Store.updateSettings { it.copy(savedPlaces = it.savedPlaces + Place(sel.name.split(",").first(), sel.lat, sel.lon)) }
+                                ctx.toast("Favorilere eklendi")
+                            }
                         }
                     }
                 }
@@ -331,7 +379,7 @@ fun TripsScreen() {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatTile("Sürüş sayısı", trips.size.toString(), Modifier.weight(1f))
             StatTile("30 gün süre", Fmt.duration(month.movingMs), Modifier.weight(1f))
-            StatTile("Rekor hız", (trips.maxOfOrNull { it.maxSpeed } ?: 0f).roundToInt().toString(), Modifier.weight(1f), "km/s")
+            StatTile("Rekor hız", (trips.maxOfOrNull { it.maxSpeed } ?: 0f).roundToInt().toString(), Modifier.weight(1f), "km/sa")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatTile("Rekor yatış", (trips.maxOfOrNull { maxOf(it.maxLeanLeft, it.maxLeanRight) } ?: 0f).roundToInt().toString() + "°", Modifier.weight(1f))
@@ -339,9 +387,9 @@ fun TripsScreen() {
         }
         WeeklyChart(trips)
         SectionTitle("TÜM SÜRÜŞLER")
-        if (trips.isEmpty()) EmptyHint("Henüz sürüş yok. 12 km/s üstüne çıkınca kayıt otomatik başlar.")
+        if (trips.isEmpty()) EmptyHint("Henüz sürüş yok. 12 km/sa üstüne çıkınca kayıt otomatik başlar.")
         trips.forEach { t ->
-            SettingRow(Fmt.date(t.start), "%.1f km • %s • maks %d km/s".format(t.distanceM / 1000, Fmt.duration(t.movingMs), t.maxSpeed.roundToInt()),
+            SettingRow(Fmt.date(t.start), "%.1f km • %s • maks %d km/sa".format(t.distanceM / 1000, Fmt.duration(t.movingMs), t.maxSpeed.roundToInt()),
                 Icons.Filled.Route, onClick = { a.open(Screen.TripDetail(t.id)) }) {
                 Icon(Icons.Filled.ChevronRight, null, tint = p.muted)
             }
@@ -402,8 +450,8 @@ fun TripDetailScreen(id: String) {
             StatTile("Toplam", Fmt.duration(sm.end - sm.start), Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatTile("Ort. hız", sm.avgSpeed.roundToInt().toString(), Modifier.weight(1f), "km/s")
-            StatTile("Maks. hız", sm.maxSpeed.roundToInt().toString(), Modifier.weight(1f), "km/s")
+            StatTile("Ort. hız", sm.avgSpeed.roundToInt().toString(), Modifier.weight(1f), "km/sa")
+            StatTile("Maks. hız", sm.maxSpeed.roundToInt().toString(), Modifier.weight(1f), "km/sa")
             StatTile("Viraj", sm.corners.toString(), Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -412,7 +460,7 @@ fun TripDetailScreen(id: String) {
             StatTile("0-100", if (sm.best0100Ms > 0) Fmt.seconds(sm.best0100Ms) else "--", Modifier.weight(1f))
         }
         if (trip.points.size > 2) {
-            LineChart("Hız (km/s)", trip.points.map { it.speed }, p.accent)
+            LineChart("Hız (km/sa)", trip.points.map { it.speed }, p.accent)
             LineChart("Yatış açısı (°)", trip.points.map { it.lean }, p.accent2, symmetric = true)
         }
     }
@@ -471,7 +519,10 @@ fun PerformanceScreen() {
     val s by RideRepo.state.collectAsState()
     val now by produceState(System.currentTimeMillis(), s.zeroState) { while (s.zeroState == ZeroState.RUNNING) { value = System.currentTimeMillis(); delay(30) } }
     ScreenScaffold("Performans", onBack = a.back) {
-        LeanGauge(s.leanDeg, s.sessionMaxLeft, s.sessionMaxRight, Modifier.fillMaxWidth().height(260.dp))
+        Row(Modifier.fillMaxWidth().height(280.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            com.motoplay.app.ui.widgets.WidgetContent(WidgetType.LEAN, 2, 2, false, Modifier.weight(1f).fillMaxHeight())
+            com.motoplay.app.ui.widgets.WidgetContent(WidgetType.GFORCE, 2, 2, false, Modifier.weight(1f).fillMaxHeight())
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatTile("Maks. sol", "${s.sessionMaxLeft.roundToInt()}°", Modifier.weight(1f))
             StatTile("Maks. sağ", "${s.sessionMaxRight.roundToInt()}°", Modifier.weight(1f))
@@ -482,7 +533,16 @@ fun PerformanceScreen() {
             BigButton("Maks. temizle", Icons.Filled.Refresh, Modifier.weight(1f), filled = false) { RideRepo.send(RideRepo.Command.ResetMaxLean) }
         }
         Text("Kalibrasyon: motor dik dururken (yan sehpada değil) \"Yatışı sıfırla\"ya bas.", color = p.muted, fontSize = 13.sp)
-        SectionTitle("0-100 KM/S")
+        SectionTitle("Tur zamanlayıcı")
+        com.motoplay.app.ui.widgets.WidgetContent(WidgetType.LAP_TIMER, 2, 2, false, Modifier.fillMaxWidth().height(300.dp))
+        if (s.laps.isNotEmpty()) SettingsGroup("Turlar") {
+            s.laps.forEachIndexed { i, l ->
+                SettingRow("Tur ${i + 1}", null, Icons.Filled.Flag, iconColor = if (l == s.bestLap) p.good else null) {
+                    Text("%d:%05.2f".format(l / 60000, (l % 60000) / 1000.0), color = if (l == s.bestLap) p.good else p.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
+                }
+            }
+        }
+        SectionTitle("0-100 km/sa")
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.surface).padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             val text = when (s.zeroState) {
                 ZeroState.IDLE -> "Hazır"
@@ -491,7 +551,7 @@ fun PerformanceScreen() {
                 ZeroState.DONE -> Fmt.seconds(s.zeroResultMs)
             }
             Text(text, color = p.text, fontSize = 52.sp, fontWeight = FontWeight.Black, fontFamily = p.digitFont, textAlign = TextAlign.Center)
-            Text("${s.speedKmh.roundToInt()} km/s", color = p.muted, fontSize = 18.sp)
+            Text("${s.speedKmh.roundToInt()} km/sa", color = p.muted, fontSize = 18.sp)
             if (s.zeroBestMs > 0) Text("Oturum rekoru: ${Fmt.seconds(s.zeroBestMs)}", color = p.accent, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
             if (s.zeroState == ZeroState.ARMED || s.zeroState == ZeroState.RUNNING)
@@ -526,7 +586,7 @@ fun HudScreen() {
                     fontSize = (minOf(maxWidth.value * 0.45f, 300f)).sp, fontWeight = FontWeight.Black, fontFamily = p.digitFont)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("km/s", color = Color.White, fontSize = 28.sp)
+                Text("km/sa", color = Color.White, fontSize = 28.sp)
                 s.speedLimit?.let { Spacer(Modifier.width(24.dp)); Text("SINIR $it", color = Color(0xFFFF3030), fontSize = 28.sp, fontWeight = FontWeight.Bold) }
                 s.cameraDistanceM?.let { Spacer(Modifier.width(24.dp)); Text("KAMERA ${it.roundToInt()} m", color = Color(0xFFFFC400), fontSize = 28.sp, fontWeight = FontWeight.Bold) }
             }

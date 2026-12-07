@@ -22,6 +22,8 @@ sealed interface Screen {
     data object Permissions : Screen
     data object Performance : Screen
     data object About : Screen
+    data object Quick : Screen
+    data object Backup : Screen
 }
 
 class AppActions(

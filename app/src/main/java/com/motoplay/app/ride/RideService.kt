@@ -70,6 +70,7 @@ class RideService : Service(), SensorEventListener, LocationListener {
         fun stop(ctx: Context) { ctx.stopService(Intent(ctx, RideService::class.java)) }
 
         fun createChannels(ctx: Context) {
+            if (Build.VERSION.SDK_INT < 26) return
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(NotificationChannel(CH_RIDE, "Sürüş", NotificationManager.IMPORTANCE_LOW))
             nm.createNotificationChannel(NotificationChannel(CH_ALERT, "Acil uyarılar", NotificationManager.IMPORTANCE_HIGH))
@@ -87,6 +88,21 @@ class RideService : Service(), SensorEventListener, LocationListener {
     private var leanSmooth = 0f
     private var cornerArmed = false
     private var lastLeanPublish = 0L
+    // G-kuvveti
+    private var gLatS = 0f
+    private var gLongS = 0f
+    private var lastTrailAt = 0L
+    private val trail = ArrayDeque<Pair<Float, Float>>()
+    // Tur
+    private var prevLapDist = Float.MAX_VALUE
+    // Rota
+    private var routeJob: Job? = null
+    private var routeAt = 0L
+    private var routeFetchedRemaining = 0.0
+    private var routeFetchedDur = 0.0
+    private var distSinceRoute = 0.0
+    private var lastSpeedAlarm = 0L
+    private var lastRainWarn = 0L
     private val rotMat = FloatArray(9)
     private val orient = FloatArray(3)
     private var azimuth = 0f
@@ -183,8 +199,8 @@ class RideService : Service(), SensorEventListener, LocationListener {
 
     private fun updateNotification() {
         val s = RideRepo.state.value
-        val txt = if (s.recording) "Kayıt: %.1f km • %d km/s".format(s.distanceM / 1000, s.speedKmh.toInt())
-        else "Panel açık • %d km/s".format(s.speedKmh.toInt())
+        val txt = if (s.recording) "Kayıt: %.1f km • %d km/sa".format(s.distanceM / 1000, s.speedKmh.toInt())
+        else "Panel açık • %d km/sa".format(s.speedKmh.toInt())
         runCatching { getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification(txt)) }
     }
 
@@ -195,6 +211,7 @@ class RideService : Service(), SensorEventListener, LocationListener {
         g?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
+        sm.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
     }
 
     override fun onSensorChanged(e: SensorEvent) {
@@ -208,6 +225,7 @@ class RideService : Service(), SensorEventListener, LocationListener {
                 val gForce = sqrt(e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2]) / SensorManager.GRAVITY_EARTH
                 onImpact(gForce)
             }
+            Sensor.TYPE_LINEAR_ACCELERATION -> onLinear(e.values[0], e.values[1], e.values[2])
             Sensor.TYPE_ROTATION_VECTOR -> {
                 SensorManager.getRotationMatrixFromVector(rotMat, e.values)
                 SensorManager.getOrientation(rotMat, orient)
@@ -230,9 +248,20 @@ class RideService : Service(), SensorEventListener, LocationListener {
         val nowMs = System.currentTimeMillis()
         if (nowMs - lastLeanPublish < 66) return
         lastLeanPublish = nowMs
+        if (nowMs - lastTrailAt > 200) {
+            lastTrailAt = nowMs
+            trail.addLast(gLatS to gLongS)
+            while (trail.size > 30) trail.removeFirst()
+        }
+        val gl = gLatS; val gn = gLongS
+        val tr = trail.toList()
         RideRepo.update { s ->
             val moving = s.speedKmh > 10f
             s.copy(
+                gLat = gl, gLong = gn, gTrail = tr,
+                maxAccelG = if (moving && gn > s.maxAccelG) gn else s.maxAccelG,
+                maxBrakeG = if (moving && -gn > s.maxBrakeG) -gn else s.maxBrakeG,
+                maxLatG = if (moving && abs(gl) > s.maxLatG) abs(gl) else s.maxLatG,
                 leanDeg = l,
                 sessionMaxLeft = if (moving && -l > s.sessionMaxLeft) -l else s.sessionMaxLeft,
                 sessionMaxRight = if (moving && l > s.sessionMaxRight) l else s.sessionMaxRight,
@@ -245,6 +274,18 @@ class RideService : Service(), SensorEventListener, LocationListener {
             if (!cornerArmed && abs(l) > 20f) cornerArmed = true
             if (cornerArmed && abs(l) < 8f) { cornerArmed = false; RideRepo.update { it.copy(corners = it.corners + 1) } }
         }
+    }
+
+    /** Ekran düzleminde yerçekimine dik eksen = yanal, ekranın normali = boyuna ivme. */
+    private fun onLinear(lx: Float, ly: Float, lz: Float) {
+        val gx = gravity[0]; val gy = gravity[1]
+        val n = sqrt(gx * gx + gy * gy)
+        if (n < 3f) return
+        var lat = (lx * gy - ly * gx) / n / SensorManager.GRAVITY_EARTH
+        val lon = -lz / SensorManager.GRAVITY_EARTH
+        if (Store.settings.value.leanInvert) lat = -lat
+        gLatS += 0.2f * (lat - gLatS)
+        gLongS += 0.2f * (lon - gLongS)
     }
 
     private fun normalize(a: Float): Float { var x = a; while (x > 180f) x -= 360f; while (x < -180f) x += 360f; return x }
@@ -312,7 +353,9 @@ class RideService : Service(), SensorEventListener, LocationListener {
             )
         }
         if (st.recording && isGps) addPoint(loc)
+        if (isGps && prev != null && smoothedSpeed > 2f) distSinceRoute += prev.distanceTo(loc)
         handleZeroTo100(loc.time)
+        if (isGps) handleLap(loc)
     }
 
     private fun addPoint(loc: Location) {
@@ -322,6 +365,22 @@ class RideService : Service(), SensorEventListener, LocationListener {
             points.add(TripPoint(loc.latitude, loc.longitude, loc.time, smoothedSpeed, leanSmooth))
             lastPointT = loc.time
         }
+    }
+
+    private fun handleLap(loc: Location) {
+        val s = RideRepo.state.value
+        val line = s.lapLine ?: return
+        val d = Geo.distanceM(loc.latitude, loc.longitude, line.lat, line.lon)
+        val now = System.currentTimeMillis()
+        if (d < 25f && prevLapDist >= 25f && now - s.lapStart > 20_000) {
+            val lap = now - s.lapStart
+            RideRepo.update { it.copy(laps = it.laps + lap, lapStart = now) }
+            val best = (s.laps + lap).minOrNull() == lap
+            val m = lap / 60000; val sec = (lap % 60000) / 1000.0
+            RideRepo.alert("Tur ${s.laps.size + 1}: %d:%05.2f".format(m, sec) + if (best) "  • EN İYİ" else "")
+            Speaker.say("Tur ${s.laps.size + 1}. " + (if (m > 0) "$m dakika " else "") + "%.1f saniye".format(sec) + if (best) ". En iyi tur!" else "")
+        }
+        prevLapDist = d
     }
 
     private fun handleZeroTo100(t: Long) {
@@ -444,10 +503,20 @@ class RideService : Service(), SensorEventListener, LocationListener {
             if (overSince == 0L) overSince = now
             if (now - overSince > 3000 && now - lastOverWarn > 60_000) {
                 lastOverWarn = now
-                RideRepo.alert("Hız sınırı $lim km/s", AlertKind.WARN)
+                RideRepo.alert("Hız sınırı $lim km/sa", AlertKind.WARN)
                 Speaker.say("Dikkat, hız sınırı $lim")
             }
         } else overSince = 0L
+
+        // Kişisel hız alarmı
+        if (st.speedAlarm > 0 && speed > st.speedAlarm && now - lastSpeedAlarm > 30_000) {
+            lastSpeedAlarm = now
+            RideRepo.alert("Hız alarmı: ${st.speedAlarm} km/sa üstündesin", AlertKind.DANGER)
+            Speaker.say("Hız alarmı. ${speed.toInt()} kilometre")
+        }
+
+        // Rota ve varış
+        handleDestination(now)
 
         // Hız kameraları
         if (st.cameraAlerts && loc != null && s.hasFix) {
@@ -481,6 +550,12 @@ class RideService : Service(), SensorEventListener, LocationListener {
                     if (!wasRain && OsmApi.isRainy(w.code) && RideRepo.state.value.recording) {
                         RideRepo.alert("Yağış var, yol kaygan olabilir", AlertKind.WARN)
                         Speaker.say("Dikkat, bölgede yağış var. Yol kaygan olabilir.")
+                    } else if (Store.settings.value.rainAlerts && !OsmApi.isRainy(w.code) && w.rainProb >= 60 &&
+                        RideRepo.state.value.recording && System.currentTimeMillis() - lastRainWarn > 60 * 60_000) {
+                        lastRainWarn = System.currentTimeMillis()
+                        val whenTxt = w.rainInMin?.let { if (it == 0) "yakında" else "yaklaşık $it dakika içinde" } ?: "önümüzdeki 2 saatte"
+                        RideRepo.alert("Yağmur bekleniyor (%${w.rainProb}), $whenTxt", AlertKind.WARN)
+                        Speaker.say("Yağmur bekleniyor, $whenTxt. Yüzde ${w.rainProb} ihtimal.")
                     }
                 }.onFailure { weatherAt = now - 13 * 60_000 }
             }
@@ -502,6 +577,37 @@ class RideService : Service(), SensorEventListener, LocationListener {
         }
 
         if (n % 5 == 0) updateNotification()
+    }
+
+    private fun handleDestination(now: Long) {
+        val s = RideRepo.state.value
+        val dest = s.destination ?: return
+        val loc = last ?: return
+        val straight = Geo.distanceM(loc.latitude, loc.longitude, dest.lat, dest.lon).toDouble()
+        if (straight < 60.0 && s.hasFix) {
+            RideRepo.update { it.copy(destination = null, route = emptyList(), destRemainingM = null, destEtaMs = null) }
+            RideRepo.alert("${dest.name}: hedefe ulaştın")
+            Speaker.say("Hedefe ulaştınız")
+            return
+        }
+        val needRoute = s.route.isEmpty() || (now - routeAt > 120_000 && s.speedKmh > 5f)
+        if (needRoute && routeJob?.isActive != true && now - routeAt > 20_000) {
+            routeAt = now
+            RideRepo.update { it.copy(routeLoading = it.route.isEmpty()) }
+            val la = loc.latitude; val lo = loc.longitude
+            routeJob = scope.launch {
+                runCatching { OsmApi.route(la, lo, dest.lat, dest.lon) }.onSuccess { r ->
+                    routeFetchedRemaining = r.distanceM; routeFetchedDur = r.durationS; distSinceRoute = 0.0
+                    RideRepo.update { it.copy(route = r.points, destRemainingM = r.distanceM, destEtaMs = System.currentTimeMillis() + (r.durationS * 1000).toLong(), routeLoading = false) }
+                }.onFailure {
+                    RideRepo.update { it.copy(routeLoading = false, destRemainingM = straight * 1.3, destEtaMs = null) }
+                }
+            }
+        } else if (routeFetchedRemaining > 0) {
+            val rem = (routeFetchedRemaining - distSinceRoute).coerceAtLeast(straight)
+            val avgMs = if (routeFetchedRemaining > 0) routeFetchedDur / routeFetchedRemaining else 0.06
+            RideRepo.update { it.copy(destRemainingM = rem, destEtaMs = now + (rem * avgMs * 1000).toLong()) }
+        }
     }
 
     private fun handleCrash(now: Long, countdownSec: Int) {
@@ -576,7 +682,9 @@ class RideService : Service(), SensorEventListener, LocationListener {
     private fun vibrate() {
         runCatching {
             val v = getSystemService(Vibrator::class.java)
-            v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 200, 400), -1))
+            val pattern = longArrayOf(0, 400, 200, 400)
+            if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createWaveform(pattern, -1))
+            else v.vibrate(pattern, -1)
         }
     }
 
@@ -606,6 +714,27 @@ class RideService : Service(), SensorEventListener, LocationListener {
             RideRepo.Command.TestCrash -> { crashTest = true; RideRepo.update { it.copy(crashCountdown = 10) }; vibrate() }
             RideRepo.Command.SendSosNow -> sendSos()
             RideRepo.Command.SaveParking -> saveParking(auto = false)
+            RideRepo.Command.SetLapLine -> {
+                val s = RideRepo.state.value
+                if (s.lat.isNaN() || !s.hasFix) RideRepo.alert("GPS sinyali gerekli", AlertKind.WARN)
+                else {
+                    prevLapDist = 0f
+                    RideRepo.update { it.copy(lapLine = Place("Başlangıç çizgisi", s.lat, s.lon), lapStart = System.currentTimeMillis(), laps = emptyList()) }
+                    RideRepo.alert("Başlangıç çizgisi kaydedildi, tur başladı")
+                    Speaker.say("Tur zamanlayıcı başladı")
+                }
+            }
+            RideRepo.Command.StopLaps -> RideRepo.update { it.copy(lapLine = null) }
+            RideRepo.Command.ResetG -> RideRepo.update { it.copy(maxAccelG = 0f, maxBrakeG = 0f, maxLatG = 0f) }
+            is RideRepo.Command.SetDestination -> {
+                routeAt = 0L; routeFetchedRemaining = 0.0; distSinceRoute = 0.0
+                routeJob?.cancel()
+                RideRepo.update { it.copy(destination = c.place, route = emptyList(), destRemainingM = null, destEtaMs = null, routeLoading = true) }
+            }
+            RideRepo.Command.ClearDestination -> {
+                routeJob?.cancel()
+                RideRepo.update { it.copy(destination = null, route = emptyList(), destRemainingM = null, destEtaMs = null, routeLoading = false) }
+            }
         }
     }
 }

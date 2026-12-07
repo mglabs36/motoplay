@@ -28,7 +28,13 @@ enum class WidgetType(val title: String, val sizes: List<Pair<Int, Int>>) {
     MAINTENANCE("Bakım", listOf(1 to 1, 2 to 1)),
     CONTACTS("Favori kişiler", listOf(2 to 1, 2 to 2, 4 to 1)),
     RECORD("Sürüş kaydı", listOf(1 to 1, 2 to 1)),
-    SOS("Acil durum", listOf(1 to 1));
+    SOS("Acil durum", listOf(1 to 1)),
+    TRIP_METER("Trip A / B", listOf(1 to 1, 2 to 1)),
+    ODOMETER("Kilometre sayacı", listOf(1 to 1, 2 to 1)),
+    GFORCE("G-kuvveti", listOf(1 to 1, 2 to 2, 2 to 1)),
+    LAP_TIMER("Tur zamanlayıcı", listOf(2 to 1, 2 to 2)),
+    NAV_ETA("Rota / varış", listOf(2 to 1, 4 to 1, 2 to 2)),
+    SUN("Gün ışığı", listOf(1 to 1));
 }
 
 data class WidgetItem(val id: String = newId(), val type: WidgetType, val w: Int, val h: Int)
@@ -109,6 +115,16 @@ data class AppSettings(
     // Düzen
     val activeProfileId: String = "",
     val onboarded: Boolean = false,
+    val layoutVersion: Int = 0,
+    // v2
+    val tripAResetM: Double = 0.0,
+    val tripAResetAt: Long = 0L,
+    val tripBResetM: Double = 0.0,
+    val tripBResetAt: Long = 0L,
+    val speedAlarm: Int = 0,
+    val sunMode: Boolean = false,
+    val rainAlerts: Boolean = true,
+    val haptics: Boolean = true,
 )
 
 data class FuelEntry(

@@ -50,7 +50,7 @@ object OsmApi {
 
     private fun f(d: Double) = String.format(Locale.US, "%.6f", d)
 
-    /** Konumdaki yolun hız sınırı (km/s). */
+    /** Konumdaki yolun hız sınırı (km/sa). */
     suspend fun speedLimit(lat: Double, lon: Double): Int? = withContext(Dispatchers.IO) {
         val q = "[out:json][timeout:10];way(around:25,${f(lat)},${f(lon)})[highway][maxspeed];out tags 3;"
         val els = overpass(q)
@@ -142,9 +142,47 @@ object OsmApi {
 
     suspend fun weather(lat: Double, lon: Double): Weather = withContext(Dispatchers.IO) {
         val url = "https://api.open-meteo.com/v1/forecast?latitude=${f(lat)}&longitude=${f(lon)}" +
-                "&current=temperature_2m,weather_code,wind_speed_10m&timezone=auto"
-        val c = JSONObject(get(url)).getJSONObject("current")
-        Weather(c.optDouble("temperature_2m").toFloat(), c.optInt("weather_code"), c.optDouble("wind_speed_10m").toFloat(), System.currentTimeMillis())
+                "&current=temperature_2m,weather_code,wind_speed_10m&hourly=precipitation_probability,precipitation" +
+                "&forecast_hours=3&daily=sunrise,sunset&forecast_days=1&timezone=auto"
+        val root = JSONObject(get(url))
+        val c = root.getJSONObject("current")
+        val h = root.optJSONObject("hourly")
+        val probs = h?.optJSONArray("precipitation_probability")
+        val prec = h?.optJSONArray("precipitation")
+        var prob = 0
+        var rainIn: Int? = null
+        for (i in 0 until minOf(2, probs?.length() ?: 0)) prob = maxOf(prob, probs!!.optInt(i))
+        for (i in 0 until minOf(3, prec?.length() ?: 0)) if (prec!!.optDouble(i) >= 0.2) { rainIn = i * 60; break }
+        val d = root.optJSONObject("daily")
+        val sr = d?.optJSONArray("sunrise")?.optString(0)
+        val ss = d?.optJSONArray("sunset")?.optString(0)
+        val off = root.optInt("utc_offset_seconds", 0) * 1000L
+        Weather(
+            c.optDouble("temperature_2m").toFloat(), c.optInt("weather_code"), c.optDouble("wind_speed_10m").toFloat(), System.currentTimeMillis(),
+            rainProb = prob, rainInMin = rainIn,
+            sunrise = sr?.substringAfter('T')?.take(5), sunset = ss?.substringAfter('T')?.take(5),
+            sunriseMs = parseLocal(sr, off), sunsetMs = parseLocal(ss, off),
+        )
+    }
+
+    private fun parseLocal(s: String?, offsetMs: Long): Long {
+        if (s.isNullOrBlank()) return 0L
+        return runCatching {
+            val f = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+            f.parse(s)!!.time - offsetMs
+        }.getOrDefault(0L)
+    }
+
+    data class Route(val points: List<Pair<Double, Double>>, val distanceM: Double, val durationS: Double)
+
+    /** OSRM ile rota (sürüş profili). */
+    suspend fun route(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double): Route = withContext(Dispatchers.IO) {
+        val url = "https://router.project-osrm.org/route/v1/driving/${f(fromLon)},${f(fromLat)};${f(toLon)},${f(toLat)}" +
+                "?overview=full&geometries=geojson"
+        val r = JSONObject(get(url, 15000)).getJSONArray("routes").getJSONObject(0)
+        val coords = r.getJSONObject("geometry").getJSONArray("coordinates")
+        val pts = (0 until coords.length()).map { val a = coords.getJSONArray(it); a.getDouble(1) to a.getDouble(0) }
+        Route(pts, r.optDouble("distance"), r.optDouble("duration"))
     }
 
     fun weatherText(code: Int): String = when (code) {

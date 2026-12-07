@@ -1,34 +1,32 @@
 # MotoPlay
 
-Motosikletler için CarPlay tarzı Android sürüş paneli. Kotlin + Jetpack Compose.
+Motosikletler için CarPlay tarzı Android sürüş paneli. Kotlin + Jetpack Compose. **Android 7.0 (API 24) ve üzeri.**
 
 ## Kurulum
-[Releases](../../releases) sayfasından en son `MotoPlay-v1.0.X.apk` dosyasını telefona indirip kur
+[Releases](../../releases) sayfasından en son `MotoPlay-v2.0.X.apk` dosyasını telefona indirip kur
 ("bilinmeyen kaynaklardan yükleme" iznini vermen gerekebilir).
 
 ## Özellikler
-- **Panel:** kartlı (widget) sayfalar, sağa-sola kaydırma, CarPlay tarzı dock
-- **Kartlar:** hız (analog / dijital / bar), yatış açısı, maks. yatış, müzik, harita, saat, hava durumu, pil,
-  sürüş süresi, mesafe, ortalama / maksimum hız, hız sınırı, pusula, rakım, 0-100 ölçümü, navigasyon kısayolları,
-  park yeri, yakıt menzili, bakım, favori kişiler, sürüş kaydı, SOS
+- **Panel:** üstte durum çubuğu (saat, kayıt, rota, hava, kulaklık, GPS, pil), CarPlay tarzı dock (sayfalar, çalan şarkı, sesli komut, uygulamalar)
+- **Kartlar:** hız (analog / dijital / bar), yatış açısı, maks. yatış, G-kuvveti, tur zamanlayıcı, rota ve varış saati, Trip A/B,
+  kilometre sayacı, müzik, harita, saat, hava durumu, gün ışığı, pil, sürüş süresi, mesafe, ortalama / maksimum hız,
+  hız sınırı, pusula, rakım, 0-100, navigasyon kısayolları, park yeri, yakıt menzili, bakım, favori kişiler, sürüş kaydı, SOS
 - **Düzenleme:** uzun bas → kartlar titrer; sürükle-bırak, boyutlandır, sil, kart ekle; sayfa ekle/sil/sırala;
-  hazır düzenler (Minimal, Tur, Pist); profiller (Şehir içi, Uzun yol…)
-- **Temalar:** Sport, Karanlık, Aydınlık, Neon, Karbon, Retro; vurgu rengi; otomatik gece/gündüz;
-  arka plan fotoğrafı; tema dışa/içe aktarma
+  hazır düzenler (Şehir içi, Minimal, Tur, Pist) ve profiller
+- **Temalar:** Sport, Gece Mavisi, Gündüz, Neon, Karbon, Retro; vurgu rengi; otomatik gece/gündüz; arka plan fotoğrafı; tema paylaşma
 - **Sayfa geçişleri:** kayma, solma, 3D küp, yakınlaşma; kaydırma hassasiyeti
-- **Navigasyon:** OpenStreetMap haritası, adres arama, ev/iş/favoriler, yakındaki benzinlik/şarj/otopark/servis,
-  Google Haritalar (motosiklet modu) veya Waze ile rota
-- **Güvenlik:** düşme algılama + geri sayım + acil kişilere konumlu SMS, manuel SOS, periyodik konum SMS'i,
-  mola hatırlatıcısı, hız sınırı ve hız kamerası uyarıları (sesli), yağış uyarısı
-- **Müzik ve iletişim:** Spotify / YouTube Music vb. kontrolü, gelen arama kartı (aç/reddet),
-  sürüşte otomatik SMS yanıtı, gelen SMS'i sesli okuma, Türkçe sesli komutlar
+- **Navigasyon:** OpenStreetMap haritası, adres arama, rota önizleme (mesafe, süre, varış), panelde rota takibi,
+  Google Haritalar / Waze ile sesli yol tarifi, ev/iş/favoriler, yakındaki benzinlik/şarj/otopark/servis
+- **Güvenlik:** düşme algılama + geri sayım + acil kişilere konumlu SMS, SOS, periyodik konum SMS'i, mola hatırlatıcısı,
+  hız sınırı / hız kamerası / kişisel hız alarmı / yağmur tahmini uyarıları (sesli)
+- **Müzik ve iletişim:** Spotify / YouTube Music vb. kontrolü, gelen arama kartı, otomatik SMS yanıtı, SMS'i sesli okuma, Türkçe sesli komutlar
 - **Kayıtlar:** otomatik sürüş kaydı, rota haritası, hız ve yatış grafikleri, GPX paylaşma, haftalık/aylık istatistik
-- **Motor:** yakıt defteri (L/100km, ₺/km, menzil), bakım hatırlatıcıları, km sayacı, motor profili
-- **HUD modu:** cama yansıtmak için aynalı büyük hız göstergesi
-- **Bluetooth:** kask interkomuna bağlanınca MotoPlay'i açma
+- **Motor:** yakıt defteri (L/100 km, ₺/km, menzil), bakım hatırlatıcıları, km sayacı, motor profili
+- **Diğer:** hızlı ayarlar paneli, güneş modu (tam parlaklık), HUD modu, tam yedekleme / geri yükleme, Bluetooth ile otomatik açılma
 
 ## Derleme
-GitHub Actions her push'ta APK derler ve Releases'e ekler. Yerelde: `./gradlew assembleRelease`.
+GitHub Actions her push'ta APK derler ve Releases'e ekler; ayrıca örnek verilerle ekran görüntüleri çıkarıp `screenshots` dalına koyar.
+Yerelde: `./gradlew assembleRelease` (yazı tipleri ilk derlemede Google Fonts deposundan indirilir).
 
 APK, repodaki herkese açık geliştirme anahtarıyla (`app/signing/debug.keystore`) imzalanır; böylece yeni sürümler
 eskisinin üzerine kurulabilir. Play Store'a yüklemek için ayrı, gizli bir imza anahtarı gerekir.

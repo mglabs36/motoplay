@@ -48,7 +48,8 @@ object Store {
         val profs = prefs.getString("profiles", null)?.let {
             runCatching { Json.profiles(JSONArray(it)) }.getOrNull()
         }
-        _profiles.value = if (profs.isNullOrEmpty()) Defaults.profiles() else profs
+        _profiles.value = if (profs.isNullOrEmpty() || _settings.value.layoutVersion < Defaults.LAYOUT_VERSION) Defaults.profiles() else profs
+        if (_settings.value.layoutVersion < Defaults.LAYOUT_VERSION) _settings.value = _settings.value.copy(layoutVersion = Defaults.LAYOUT_VERSION, activeProfileId = "")
         if (_profiles.value.none { it.id == _settings.value.activeProfileId }) {
             _settings.value = _settings.value.copy(activeProfileId = _profiles.value.first().id)
         }
@@ -121,6 +122,60 @@ object Store {
 
     fun setOdometer(km: Double) = updateSettings { it.copy(odoBaseKm = km, odoBaseTrackedM = it.totalTrackedM) }
 
+    // ---------------- Trip sayaçları ----------------
+    /** Uygulamanın ölçtüğü toplam mesafe (canlı kayıt dahil). */
+    fun trackedM(liveM: Double) = _settings.value.totalTrackedM + liveM
+
+    fun resetTrip(a: Boolean, liveM: Double) = updateSettings {
+        if (a) it.copy(tripAResetM = it.totalTrackedM + liveM, tripAResetAt = System.currentTimeMillis())
+        else it.copy(tripBResetM = it.totalTrackedM + liveM, tripBResetAt = System.currentTimeMillis())
+    }
+
+    // ---------------- Yedekleme ----------------
+    fun backupJson(): String {
+        val o = JSONObject()
+        o.put("motoplayBackup", 2)
+        o.put("created", System.currentTimeMillis())
+        o.put("settings", Json.settings(_settings.value))
+        o.put("profiles", Json.profiles(_profiles.value))
+        o.put("fuel", Json.fuel(_fuel.value))
+        o.put("maint", Json.maint(_maint.value))
+        val trips = JSONArray()
+        _trips.value.forEach { sum -> loadTrip(sum.id)?.let { trips.put(Json.trip(it)) } ?: trips.put(JSONObject().put("summary", Json.summary(sum))) }
+        o.put("trips", trips)
+        return o.toString()
+    }
+
+    /** Yedekten geri yükler. Dönüş: geri yüklenen sürüş sayısı. */
+    @Synchronized
+    fun restore(text: String): Int {
+        val o = JSONObject(text)
+        if (!o.has("motoplayBackup")) throw IllegalArgumentException("MotoPlay yedeği değil")
+        val st = Json.settings(o.getJSONObject("settings")).copy(layoutVersion = Defaults.LAYOUT_VERSION, onboarded = true)
+        // Dosya yolları başka cihazda geçersiz olabilir
+        _settings.value = st.copy(
+            wallpaperPath = st.wallpaperPath?.takeIf { File(it).exists() },
+            bikePhotoPath = st.bikePhotoPath?.takeIf { File(it).exists() },
+        )
+        prefs.edit().putString("settings", Json.settings(_settings.value).toString()).apply()
+        setProfiles(Json.profiles(o.getJSONArray("profiles")))
+        setFuel(Json.fuel(o.optJSONArray("fuel") ?: JSONArray()))
+        setMaint(Json.maint(o.optJSONArray("maint") ?: JSONArray()))
+        val ta = o.optJSONArray("trips") ?: JSONArray()
+        val sums = ArrayList<TripSummary>()
+        for (i in 0 until ta.length()) {
+            val t = ta.getJSONObject(i)
+            if (t.has("points")) {
+                val trip = Json.trip(t)
+                runCatching { File(tripsDir, "${trip.summary.id}.json").writeText(t.toString()) }
+                sums.add(trip.summary)
+            } else sums.add(Json.summary(t.getJSONObject("summary")))
+        }
+        _trips.value = sums.sortedByDescending { it.start }
+        persistTripIndex()
+        return sums.size
+    }
+
     // ---------------- Sürüşler ----------------
     @Synchronized
     fun saveTrip(trip: Trip) {
@@ -148,21 +203,27 @@ object Store {
 
 /** Varsayılan sayfalar, hazır düzenler ve bakım kalemleri. */
 object Defaults {
+    const val LAYOUT_VERSION = 2
+
     private fun w(t: WidgetType, w: Int, h: Int) = WidgetItem(type = t, w = w, h = h)
 
     fun cityPages() = listOf(
         DashPage(name = "Panel", icon = PageIcon.DASH, widgets = listOf(
-            w(WidgetType.SPEED, 2, 2), w(WidgetType.MUSIC, 2, 1), w(WidgetType.CLOCK, 1, 1), w(WidgetType.WEATHER, 1, 1),
+            w(WidgetType.SPEED, 2, 2), w(WidgetType.MUSIC, 2, 1), w(WidgetType.WEATHER, 1, 1), w(WidgetType.TRIP_METER, 1, 1),
         )),
         DashPage(name = "Harita", icon = PageIcon.MAP, widgets = listOf(
-            w(WidgetType.MAP, 2, 2), w(WidgetType.SPEED, 1, 1), w(WidgetType.SPEED_LIMIT, 1, 1), w(WidgetType.NAV_SHORTCUTS, 2, 1),
+            w(WidgetType.MAP, 2, 2), w(WidgetType.NAV_ETA, 2, 1), w(WidgetType.SPEED, 1, 1), w(WidgetType.SPEED_LIMIT, 1, 1),
         )),
         DashPage(name = "Sürüş", icon = PageIcon.RACE, widgets = listOf(
-            w(WidgetType.LEAN, 2, 2), w(WidgetType.MAX_LEAN, 2, 1), w(WidgetType.RIDE_TIME, 1, 1), w(WidgetType.DISTANCE, 1, 1),
+            w(WidgetType.LEAN, 2, 2), w(WidgetType.GFORCE, 2, 2),
         )),
-        DashPage(name = "Araçlar", icon = PageIcon.STATS, widgets = listOf(
-            w(WidgetType.RECORD, 2, 1), w(WidgetType.FUEL, 1, 1), w(WidgetType.MAINTENANCE, 1, 1),
-            w(WidgetType.PARK, 1, 1), w(WidgetType.SOS, 1, 1), w(WidgetType.CONTACTS, 2, 1),
+        DashPage(name = "Bilgi", icon = PageIcon.STATS, widgets = listOf(
+            w(WidgetType.RIDE_TIME, 1, 1), w(WidgetType.DISTANCE, 1, 1), w(WidgetType.AVG_SPEED, 1, 1), w(WidgetType.MAX_SPEED, 1, 1),
+            w(WidgetType.FUEL, 1, 1), w(WidgetType.ODOMETER, 1, 1), w(WidgetType.MAINTENANCE, 1, 1), w(WidgetType.SUN, 1, 1),
+        )),
+        DashPage(name = "Araçlar", icon = PageIcon.STAR, widgets = listOf(
+            w(WidgetType.RECORD, 2, 1), w(WidgetType.PARK, 1, 1), w(WidgetType.SOS, 1, 1), w(WidgetType.CONTACTS, 2, 1),
+            w(WidgetType.NAV_SHORTCUTS, 2, 1),
         )),
     )
 
@@ -174,11 +235,11 @@ object Defaults {
     fun touring() = listOf(
         DashPage(name = "Tur", icon = PageIcon.MAP, widgets = listOf(
             w(WidgetType.MAP, 2, 2), w(WidgetType.SPEED, 1, 1), w(WidgetType.FUEL, 1, 1),
-            w(WidgetType.WEATHER, 1, 1), w(WidgetType.RIDE_TIME, 1, 1),
+            w(WidgetType.NAV_ETA, 2, 1),
         )),
         DashPage(name = "Yol", icon = PageIcon.STAR, widgets = listOf(
-            w(WidgetType.NAV_SHORTCUTS, 2, 1), w(WidgetType.MUSIC, 2, 1), w(WidgetType.DISTANCE, 1, 1),
-            w(WidgetType.AVG_SPEED, 1, 1), w(WidgetType.COMPASS, 1, 1), w(WidgetType.ALTITUDE, 1, 1),
+            w(WidgetType.MUSIC, 2, 1), w(WidgetType.WEATHER, 1, 1), w(WidgetType.SUN, 1, 1),
+            w(WidgetType.TRIP_METER, 2, 1), w(WidgetType.COMPASS, 1, 1), w(WidgetType.ALTITUDE, 1, 1),
         )),
         DashPage(name = "Araçlar", icon = PageIcon.STATS, widgets = listOf(
             w(WidgetType.RECORD, 2, 1), w(WidgetType.PARK, 1, 1), w(WidgetType.SOS, 1, 1),
@@ -188,9 +249,12 @@ object Defaults {
 
     fun track() = listOf(
         DashPage(name = "Pist", icon = PageIcon.RACE, widgets = listOf(
-            w(WidgetType.LEAN, 2, 2), w(WidgetType.SPEED, 2, 1), w(WidgetType.MAX_LEAN, 2, 1),
+            w(WidgetType.LAP_TIMER, 2, 2), w(WidgetType.SPEED, 2, 1), w(WidgetType.MAX_LEAN, 2, 1),
         )),
-        DashPage(name = "Performans", icon = PageIcon.STATS, widgets = listOf(
+        DashPage(name = "Dinamik", icon = PageIcon.STATS, widgets = listOf(
+            w(WidgetType.LEAN, 2, 2), w(WidgetType.GFORCE, 2, 2),
+        )),
+        DashPage(name = "Performans", icon = PageIcon.STAR, widgets = listOf(
             w(WidgetType.ZERO_TO_100, 2, 2), w(WidgetType.MAX_SPEED, 1, 1), w(WidgetType.RIDE_TIME, 1, 1),
             w(WidgetType.RECORD, 2, 1),
         )),
@@ -200,12 +264,13 @@ object Defaults {
         "Şehir içi (varsayılan)" to ::cityPages,
         "Minimal (sadece hız)" to ::minimal,
         "Tur (harita ağırlıklı)" to ::touring,
-        "Pist (yatış ve performans)" to ::track,
+        "Pist (tur zamanı, yatış, G)" to ::track,
     )
 
     fun profiles() = listOf(
         LayoutProfile(name = "Şehir içi", pages = cityPages()),
         LayoutProfile(name = "Uzun yol", pages = touring()),
+        LayoutProfile(name = "Pist", pages = track()),
     )
 
     fun maintenance() = listOf(

@@ -11,7 +11,11 @@ data class RideAlert(val text: String, val kind: AlertKind, val time: Long = Sys
 
 enum class ZeroState { IDLE, ARMED, RUNNING, DONE }
 
-data class Weather(val tempC: Float, val code: Int, val windKmh: Float, val time: Long)
+data class Weather(
+    val tempC: Float, val code: Int, val windKmh: Float, val time: Long,
+    val rainProb: Int = 0, val rainInMin: Int? = null, val sunrise: String? = null, val sunset: String? = null,
+    val sunriseMs: Long = 0L, val sunsetMs: Long = 0L,
+)
 
 data class Poi(val name: String, val lat: Double, val lon: Double, val distanceM: Float, val kind: String)
 
@@ -51,7 +55,25 @@ data class RideState(
     // Uyarılar
     val alert: RideAlert? = null,
     val serviceRunning: Boolean = false,
+    // G-kuvveti (g)
+    val gLat: Float = 0f,
+    val gLong: Float = 0f,
+    val gTrail: List<Pair<Float, Float>> = emptyList(),
+    val maxAccelG: Float = 0f,
+    val maxBrakeG: Float = 0f,
+    val maxLatG: Float = 0f,
+    // Tur zamanlayıcı
+    val lapLine: com.motoplay.app.data.Place? = null,
+    val lapStart: Long = 0L,
+    val laps: List<Long> = emptyList(),
+    // Rota
+    val destination: com.motoplay.app.data.Place? = null,
+    val route: List<Pair<Double, Double>> = emptyList(),
+    val destRemainingM: Double? = null,
+    val destEtaMs: Long? = null,
+    val routeLoading: Boolean = false,
 ) {
+    val bestLap: Long? get() = laps.minOrNull()
     val avgSpeed: Float get() = if (movingMs > 0) (distanceM / 1000.0 / (movingMs / 3_600_000.0)).toFloat() else 0f
     val overLimit: Boolean get() = speedLimit != null && speedKmh > speedLimit
 }
@@ -79,6 +101,11 @@ object RideRepo {
         data object TestCrash : Command
         data object SendSosNow : Command
         data object SaveParking : Command
+        data object SetLapLine : Command
+        data object StopLaps : Command
+        data object ResetG : Command
+        data class SetDestination(val place: com.motoplay.app.data.Place) : Command
+        data object ClearDestination : Command
     }
 
     private val _commands = MutableStateFlow<List<Command>>(emptyList())

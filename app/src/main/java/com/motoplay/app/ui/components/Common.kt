@@ -1,10 +1,15 @@
 package com.motoplay.app.ui.components
 
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -14,44 +19,77 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.motoplay.app.data.Store
 import com.motoplay.app.ui.theme.LocalPalette
+
+/** Dokunsal geri bildirim (ayarlardan kapatılabilir). */
+@Composable
+fun rememberHaptic(): () -> Unit {
+    val view = LocalView.current
+    return remember(view) { { if (Store.settings.value.haptics) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) } }
+}
+
+/** Basılınca hafifçe küçülen tıklanabilir alan. */
+@Composable
+fun Modifier.pressable(enabled: Boolean = true, haptic: Boolean = true, onClick: () -> Unit): Modifier {
+    if (!enabled) return this
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val sc by animateFloatAsState(if (pressed) 0.96f else 1f, spring(stiffness = 900f), label = "press")
+    val h = rememberHaptic()
+    return this.scale(sc).clickable(interactionSource = src, indication = null) { if (haptic) h(); onClick() }
+}
+
+val CardShape = RoundedCornerShape(26.dp)
 
 /** Panel kartlarının ortak zemini. */
 @Composable
-fun MotoCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, highlight: Color? = null, content: @Composable BoxScope.() -> Unit) {
+fun MotoCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, highlight: Color? = null, padding: Dp = 14.dp, content: @Composable BoxScope.() -> Unit) {
     val p = LocalPalette.current
-    val shape = RoundedCornerShape(22.dp)
     Box(
         modifier
-            .clip(shape)
+            .then(if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier)
+            .then(if (highlight != null && !p.isLight) Modifier.drawBehind {
+                drawRoundRect(highlight.copy(alpha = 0.18f), topLeft = Offset(-6f, -6f), size = Size(size.width + 12f, size.height + 12f), cornerRadius = CornerRadius(34.dp.toPx()))
+            } else Modifier)
+            .clip(CardShape)
             .background(Brush.verticalGradient(listOf(p.surface2, p.surface)))
-            .border(BorderStroke(if (highlight != null) 2.dp else 1.dp, highlight ?: p.track.copy(alpha = 0.7f)), shape)
-            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
-            .padding(12.dp),
+            .border(BorderStroke(if (highlight != null) 2.dp else 1.dp, highlight ?: p.stroke), CardShape)
+            .drawBehind {
+                // üst kenarda ince parlama
+                drawLine(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = if (p.isLight) 0.6f else 0.08f), Color.Transparent)),
+                    Offset(size.width * 0.1f, 1.5f), Offset(size.width * 0.9f, 1.5f), strokeWidth = 2f)
+            }
+            .padding(padding),
         content = content
     )
 }
 
 @Composable
-fun CardLabel(text: String, icon: ImageVector? = null, modifier: Modifier = Modifier) {
+fun CardLabel(text: String, icon: ImageVector? = null, modifier: Modifier = Modifier, color: Color? = null) {
     val p = LocalPalette.current
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        if (icon != null) { Icon(icon, null, tint = p.accent, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)) }
-        Text(text.uppercase(), color = p.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1)
+        if (icon != null) { Icon(icon, null, tint = color ?: p.accent, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(6.dp)) }
+        Text(text.uppercase(), color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -63,51 +101,72 @@ fun BigButton(
     modifier: Modifier = Modifier,
     color: Color? = null,
     filled: Boolean = true,
-    height: Dp = 64.dp,
+    height: Dp = 60.dp,
     onClick: () -> Unit,
 ) {
     val p = LocalPalette.current
     val c = color ?: p.accent
     val content = if (filled) (if (c.red * 0.299f + c.green * 0.587f + c.blue * 0.114f > 0.6f) Color.Black else Color.White) else c
-    Surface(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = height),
-        shape = RoundedCornerShape(18.dp),
-        color = if (filled) c else Color.Transparent,
-        border = if (filled) null else BorderStroke(2.dp, c),
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier.heightIn(min = height).pressable(onClick = onClick).clip(shape)
+            .then(if (filled) Modifier.background(Brush.verticalGradient(listOf(c, lerpColor(c, Color.Black, 0.18f)))) else Modifier.background(c.copy(alpha = 0.08f)).border(1.5.dp, c.copy(alpha = 0.7f), shape))
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
     ) {
-        Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            if (icon != null) { Icon(icon, null, tint = content, modifier = Modifier.size(26.dp)); if (text.isNotEmpty()) Spacer(Modifier.width(10.dp)) }
-            if (text.isNotEmpty()) Text(text, color = content, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        if (icon != null) { Icon(icon, null, tint = content, modifier = Modifier.size(24.dp)); if (text.isNotEmpty()) Spacer(Modifier.width(10.dp)) }
+        if (text.isNotEmpty()) Text(text, color = content, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+fun lerpColor(a: Color, b: Color, t: Float) = Color(
+    a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t, a.alpha
+)
 
 @Composable
 fun RoundIconButton(icon: ImageVector, size: Dp = 64.dp, filled: Boolean = false, tint: Color? = null, desc: String? = null, onClick: () -> Unit) {
     val p = LocalPalette.current
-    Surface(onClick = onClick, shape = CircleShape, color = if (filled) (tint ?: p.accent) else p.surface2, modifier = Modifier.size(size)) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(icon, desc, tint = if (filled) Color.White else (tint ?: p.text), modifier = Modifier.size(size * 0.48f))
-        }
+    val bg = if (filled) Brush.verticalGradient(listOf(tint ?: p.accent, lerpColor(tint ?: p.accent, Color.Black, 0.2f)))
+    else Brush.verticalGradient(listOf(p.surface2, p.surface))
+    Box(
+        Modifier.size(size).pressable(onClick = onClick).clip(CircleShape).background(bg)
+            .border(1.dp, if (filled) Color.Transparent else p.stroke, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, desc, tint = if (filled) (if ((tint ?: p.accent).red * 0.299f + (tint ?: p.accent).green * 0.587f + (tint ?: p.accent).blue * 0.114f > 0.6f) Color.Black else Color.White) else (tint ?: p.text),
+            modifier = Modifier.size(size * 0.46f))
     }
 }
 
 /** Uygulama içi tam ekran sayfaların ortak iskeleti. */
 @Composable
-fun ScreenScaffold(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}, scroll: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+fun ScreenScaffold(
+    title: String,
+    onBack: () -> Unit,
+    subtitle: String? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+    scroll: Boolean = true,
+    maxWidth: Dp = 880.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val p = LocalPalette.current
     Column(Modifier.fillMaxSize().background(p.bg)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundIconButton(Icons.AutoMirrored.Filled.ArrowBack, size = 56.dp, desc = "Geri", onClick = onBack)
-            Spacer(Modifier.width(14.dp))
-            Text(title, color = p.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundIconButton(Icons.AutoMirrored.Filled.ArrowBack, size = 52.dp, desc = "Geri", onClick = onBack)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = p.text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle != null) Text(subtitle, color = p.muted, fontSize = 14.sp, maxLines = 1)
+            }
             actions()
         }
-        val m = Modifier.fillMaxSize().padding(horizontal = 16.dp)
-        Column(if (scroll) m.verticalScroll(rememberScrollState()) else m, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            content()
-            if (scroll) Spacer(Modifier.height(40.dp))
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            val m = Modifier.widthIn(max = maxWidth).fillMaxSize().padding(horizontal = 16.dp)
+            Column(if (scroll) m.verticalScroll(rememberScrollState()) else m, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Spacer(Modifier.height(2.dp))
+                content()
+                if (scroll) Spacer(Modifier.height(40.dp))
+            }
         }
     }
 }
@@ -115,22 +174,54 @@ fun ScreenScaffold(title: String, onBack: () -> Unit, actions: @Composable RowSc
 @Composable
 fun SectionTitle(text: String) {
     val p = LocalPalette.current
-    Text(text, color = p.accent, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(top = 10.dp))
+    Text(text.uppercase(), color = p.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp, modifier = Modifier.padding(start = 6.dp, top = 12.dp))
+}
+
+private val LocalInGroup = staticCompositionLocalOf { false }
+
+/** iOS tarzı gruplanmış liste: satırlar arasında ince ayraç. */
+@Composable
+fun SettingsGroup(title: String? = null, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    val p = LocalPalette.current
+    Column {
+        if (title != null) { SectionTitle(title); Spacer(Modifier.height(6.dp)) }
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.stroke).border(1.dp, p.stroke, RoundedCornerShape(20.dp)),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            CompositionLocalProvider(LocalInGroup provides true) { content() }
+        }
+        if (footer != null) Text(footer, color = p.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp))
+    }
 }
 
 @Composable
-fun SettingRow(title: String, subtitle: String? = null, icon: ImageVector? = null, onClick: (() -> Unit)? = null, trailing: @Composable (() -> Unit)? = null) {
+private fun rowModifier(onClick: (() -> Unit)?): Modifier {
     val p = LocalPalette.current
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.surface)
-            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
-            .heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (icon != null) { Icon(icon, null, tint = p.accent, modifier = Modifier.size(26.dp)); Spacer(Modifier.width(14.dp)) }
+    val inGroup = LocalInGroup.current
+    return Modifier.fillMaxWidth()
+        .then(if (inGroup) Modifier else Modifier.clip(RoundedCornerShape(18.dp)))
+        .background(p.surface)
+        .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+}
+
+@Composable
+fun IconTile(icon: ImageVector, color: Color? = null, size: Dp = 36.dp) {
+    val p = LocalPalette.current
+    val c = color ?: p.accent
+    Box(Modifier.size(size).clip(RoundedCornerShape(10.dp)).background(c.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = c, modifier = Modifier.size(size * 0.58f))
+    }
+}
+
+@Composable
+fun SettingRow(title: String, subtitle: String? = null, icon: ImageVector? = null, iconColor: Color? = null, onClick: (() -> Unit)? = null, trailing: @Composable (() -> Unit)? = null) {
+    val p = LocalPalette.current
+    Row(rowModifier(onClick).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) { IconTile(icon, iconColor); Spacer(Modifier.width(14.dp)) }
         Column(Modifier.weight(1f)) {
             Text(title, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            if (subtitle != null) Text(subtitle, color = p.muted, fontSize = 13.sp)
+            if (subtitle != null) Text(subtitle, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp)
         }
         if (trailing != null) { Spacer(Modifier.width(8.dp)); trailing() }
     }
@@ -138,35 +229,46 @@ fun SettingRow(title: String, subtitle: String? = null, icon: ImageVector? = nul
 
 @Composable
 fun SwitchRow(title: String, subtitle: String? = null, checked: Boolean, icon: ImageVector? = null, onChange: (Boolean) -> Unit) {
+    val p = LocalPalette.current
     SettingRow(title, subtitle, icon, onClick = { onChange(!checked) }) {
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(
+            checked = checked, onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = p.accent, checkedThumbColor = p.onAccentSafe(), uncheckedTrackColor = p.track,
+                uncheckedThumbColor = p.muted, uncheckedBorderColor = p.track,
+            )
+        )
     }
 }
+
+private fun com.motoplay.app.ui.theme.MotoPalette.onAccentSafe() = onAccent
 
 @Composable
 fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRange<Float>, steps: Int = 0, label: (Float) -> String, onChange: (Float) -> Unit) {
     val p = LocalPalette.current
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.surface).padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Column(rowModifier(null).padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row { Text(title, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text(label(value), color = p.accent, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
-        Slider(value = value, onValueChange = onChange, valueRange = range, steps = steps)
+        Slider(value = value, onValueChange = onChange, valueRange = range, steps = steps,
+            colors = SliderDefaults.colors(thumbColor = p.accent, activeTrackColor = p.accent, inactiveTrackColor = p.track))
     }
 }
 
 @Composable
 fun <T> ChoiceRow(title: String, options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
     val p = LocalPalette.current
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.surface).padding(12.dp)) {
+    Column(rowModifier(null).padding(14.dp)) {
         Text(title, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         FlowRowCompat(spacing = 8.dp) {
             options.forEach { o ->
                 val sel = o == selected
-                Surface(
-                    onClick = { onSelect(o) }, shape = RoundedCornerShape(14.dp),
-                    color = if (sel) p.accent else p.surface2,
+                Box(
+                    Modifier.pressable { onSelect(o) }.clip(RoundedCornerShape(14.dp))
+                        .background(if (sel) p.accent else p.surface2)
+                        .border(1.dp, if (sel) p.accent else p.stroke, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 16.dp, vertical = 11.dp)
                 ) {
-                    Text(label(o), color = if (sel) (if (p.accent.red * 0.299f + p.accent.green * 0.587f + p.accent.blue * 0.114f > 0.6f) Color.Black else Color.White) else p.text,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(label(o), color = if (sel) p.onAccent else p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -192,21 +294,28 @@ fun FlowRowCompat(modifier: Modifier = Modifier, spacing: Dp = 8.dp, content: @C
 
 @Composable
 fun MotoTextField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, number: Boolean = false, singleLine: Boolean = true) {
+    val p = LocalPalette.current
     OutlinedTextField(
         value = value, onValueChange = onChange, label = { Text(label) }, singleLine = singleLine,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = p.accent, unfocusedBorderColor = p.track, focusedLabelColor = p.accent, unfocusedLabelColor = p.muted,
+            focusedContainerColor = p.surface, unfocusedContainerColor = p.surface, cursorColor = p.accent,
+            focusedTextColor = p.text, unfocusedTextColor = p.text,
+        ),
     )
 }
 
 @Composable
-fun StatTile(label: String, value: String, modifier: Modifier = Modifier, unit: String = "") {
+fun StatTile(label: String, value: String, modifier: Modifier = Modifier, unit: String = "", icon: ImageVector? = null) {
     val p = LocalPalette.current
-    Column(modifier.clip(RoundedCornerShape(16.dp)).background(p.surface).padding(14.dp)) {
-        Text(label, color = p.muted, fontSize = 13.sp)
+    Column(modifier.clip(RoundedCornerShape(18.dp)).background(Brush.verticalGradient(listOf(p.surface2, p.surface))).border(1.dp, p.stroke, RoundedCornerShape(18.dp)).padding(14.dp)) {
+        CardLabel(label, icon)
+        Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, color = p.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            if (unit.isNotEmpty()) Text(" $unit", color = p.muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 3.dp))
+            Text(value, color = p.text, fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, maxLines = 1)
+            if (unit.isNotEmpty()) Text(" $unit", color = p.muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 5.dp), maxLines = 1)
         }
     }
 }
@@ -217,26 +326,38 @@ fun CarbonBackground(modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     Canvas(modifier) {
         drawRect(p.bg)
-        val step = 14f
-        var i = -size.height
-        val c1 = Color.White.copy(alpha = 0.035f)
-        while (i < size.width) {
-            drawLine(c1, Offset(i, 0f), Offset(i + size.height, size.height), strokeWidth = 5f)
-            i += step
+        val cell = 10f
+        var y = 0f; var row = 0
+        while (y < size.height) {
+            var x = if (row % 2 == 0) 0f else cell
+            while (x < size.width) {
+                drawRect(Color.White.copy(alpha = 0.025f), Offset(x, y), Size(cell, cell / 2))
+                drawRect(Color.Black.copy(alpha = 0.25f), Offset(x, y + cell / 2), Size(cell, cell / 2))
+                x += cell * 2
+            }
+            y += cell; row++
         }
-        var j = 0f
-        val c2 = Color.Black.copy(alpha = 0.25f)
-        while (j < size.width + size.height) {
-            drawLine(c2, Offset(j, 0f), Offset(j - size.height, size.height), strokeWidth = 3f)
-            j += step * 2
-        }
+        drawRect(Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)), center = center, radius = size.maxDimension * 0.75f))
     }
 }
 
 @Composable
-fun EmptyHint(text: String) {
+fun EmptyHint(text: String, icon: ImageVector? = null) {
     val p = LocalPalette.current
-    Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = p.muted, fontSize = 16.sp)
+    Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (icon != null) { Icon(icon, null, tint = p.muted.copy(alpha = 0.6f), modifier = Modifier.size(44.dp)); Spacer(Modifier.height(8.dp)) }
+        Text(text, color = p.muted, fontSize = 15.sp)
+    }
+}
+
+/** Küçük etiket / rozet. */
+@Composable
+fun Pill(text: String, color: Color, modifier: Modifier = Modifier, icon: ImageVector? = null, filled: Boolean = false) {
+    Row(
+        modifier.clip(RoundedCornerShape(50)).background(if (filled) color else color.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) { Icon(icon, null, tint = if (filled) Color.White else color, modifier = Modifier.size(14.dp)); Spacer(Modifier.width(4.dp)) }
+        Text(text, color = if (filled) Color.White else color, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }

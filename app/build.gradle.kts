@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -10,7 +12,7 @@ android {
 
     defaultConfig {
         applicationId = "com.motoplay.app"
-        minSdk = 26
+        minSdk = 24
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
@@ -49,7 +51,46 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { t ->
+            t.systemProperty("robolectric.graphicsMode", "NATIVE")
+            t.systemProperty("screenshot.dir", rootProject.file("screenshots").absolutePath)
+            t.maxHeapSize = "3g"
+        }
+    }
 }
+
+// Yazı tipleri (SIL Open Font License) derleme sırasında Google Fonts deposundan indirilir.
+val fontDir = file("src/main/assets/fonts")
+val fontUrls = mapOf(
+    "Rajdhani-Medium.ttf" to "https://raw.githubusercontent.com/google/fonts/main/ofl/rajdhani/Rajdhani-Medium.ttf",
+    "Rajdhani-SemiBold.ttf" to "https://raw.githubusercontent.com/google/fonts/main/ofl/rajdhani/Rajdhani-SemiBold.ttf",
+    "Rajdhani-Bold.ttf" to "https://raw.githubusercontent.com/google/fonts/main/ofl/rajdhani/Rajdhani-Bold.ttf",
+    "Barlow-Regular.ttf" to "https://raw.githubusercontent.com/google/fonts/main/ofl/barlow/Barlow-Regular.ttf",
+    "Barlow-Medium.ttf" to "https://raw.githubusercontent.com/google/fonts/main/ofl/barlow/Barlow-Medium.ttf",
+    "Barlow-SemiBold.ttf" to "https://raw.githubusercontent.com/google/fonts/main/ofl/barlow/Barlow-SemiBold.ttf",
+    "Barlow-Bold.ttf" to "https://raw.githubusercontent.com/google/fonts/main/ofl/barlow/Barlow-Bold.ttf",
+    "Barlow-ExtraBold.ttf" to "https://raw.githubusercontent.com/google/fonts/main/ofl/barlow/Barlow-ExtraBold.ttf",
+)
+val downloadFonts by tasks.registering {
+    outputs.dir(fontDir)
+    doLast {
+        fontDir.mkdirs()
+        fontUrls.forEach { (name, url) ->
+            val f = File(fontDir, name)
+            if (!f.exists() || f.length() < 1000) {
+                try {
+                    URI(url).toURL().openStream().use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+                } catch (e: Exception) {
+                    f.delete()
+                    logger.warn("Yazı tipi indirilemedi: $name (${e.message}) - sistem yazı tipi kullanılacak")
+                }
+            }
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(downloadFonts) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
@@ -66,4 +107,19 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.osmdroid:osmdroid-android:6.1.20")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
+    testImplementation("androidx.test.ext:junit:1.2.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+tasks.withType<Test>().configureEach {
+    testLogging {
+        events("failed", "passed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStandardStreams = false
+    }
 }
