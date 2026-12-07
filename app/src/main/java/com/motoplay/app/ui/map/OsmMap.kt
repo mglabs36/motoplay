@@ -39,6 +39,8 @@ class MapHandle(val view: MotoMapView) {
     var route: Polyline? = null
     var fitted = false
     var lastFollow = 0L
+    var iconColor = 0
+    var markersKey: List<Place>? = null
 }
 
 /**
@@ -87,11 +89,14 @@ fun OsmMap(
         if (hasLoc) {
             val gp = GeoPoint(lat, lon)
             handle.me.position = gp
-            handle.me.icon = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(accent.toArgb())
-                setStroke(6, AColor.WHITE)
-                setSize(44, 44)
+            if (handle.iconColor != accent.toArgb() || handle.me.icon == null) {
+                handle.iconColor = accent.toArgb()
+                handle.me.icon = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(accent.toArgb())
+                    setStroke(6, AColor.WHITE)
+                    setSize(44, 44)
+                }
             }
             if (!mv.overlays.contains(handle.me)) mv.overlays.add(handle.me)
             if (follow) {
@@ -101,7 +106,9 @@ fun OsmMap(
             }
         }
 
-        // Ek işaretçiler
+        // Ek işaretçiler (sadece liste değişince yeniden oluştur)
+        if (handle.markersKey != markers) {
+        handle.markersKey = markers
         handle.extra.forEach { mv.overlays.remove(it) }
         handle.extra.clear()
         markers.forEach { pl ->
@@ -112,6 +119,7 @@ fun OsmMap(
                 if (onMarkerClick != null) setOnMarkerClickListener { _, _ -> onMarkerClick(pl); true }
             }
             handle.extra.add(m); mv.overlays.add(m)
+        }
         }
 
         // Rota

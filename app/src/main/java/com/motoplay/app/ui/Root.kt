@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -104,7 +105,7 @@ fun MotoPlayRoot(voiceText: MutableState<String?>, onVoice: () -> Unit, onOnboar
                         },
                         label = "screens",
                     ) { scr ->
-                        if (scr != null) Box(Modifier.fillMaxSize().background(palette.bg).clickable(enabled = false) {}) {
+                        if (scr != null) Box(Modifier.fillMaxSize().blockTouches().background(palette.bg)) {
                             ScreenFor(scr)
                         }
                     }
@@ -145,7 +146,7 @@ private fun ScreenFor(s: Screen) {
 
 @Composable
 private fun Splash() {
-    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().blockTouches().background(Color.Black), contentAlignment = Alignment.Center) {
         Image(painterResource(R.drawable.motoplay_logo), "MotoPlay", modifier = Modifier.fillMaxSize(0.8f).aspectRatio(1f))
     }
 }
@@ -182,7 +183,7 @@ private fun CallOverlay() {
     val call by PhoneHub.call.collectAsState()
     AnimatedVisibility(call != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
         val c = call ?: return@AnimatedVisibility
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().blockTouches().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
             Column(Modifier.padding(24.dp).clip(RoundedCornerShape(32.dp)).background(p.surface).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(96.dp).clip(CircleShape).background(p.accent), contentAlignment = Alignment.Center) {
                     Text((c.name ?: c.number ?: "?").take(1).uppercase(), color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Black)
@@ -211,7 +212,7 @@ private fun CrashOverlay() {
     AnimatedVisibility(cd != null, enter = fadeIn(), exit = fadeOut()) {
         val n = cd ?: 0
         Column(
-            Modifier.fillMaxSize().background(Color(0xFFB71C1C)).clickable(enabled = false) {}.padding(24.dp),
+            Modifier.fillMaxSize().blockTouches().background(Color(0xFFB71C1C)).padding(24.dp),
             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Icon(Icons.Filled.Warning, null, tint = Color.White, modifier = Modifier.size(72.dp))
@@ -233,6 +234,11 @@ private fun CrashOverlay() {
             }
         }
     }
+}
+
+/** Alttaki katmanlara dokunmanın geçmesini engeller (üstteki öğeler çalışmaya devam eder). */
+fun Modifier.blockTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope { while (true) awaitPointerEvent() }
 }
 
 /** Türkçe sesli komutlar. Geri dönüş: kullanıcıya söylenecek cevap. */

@@ -86,6 +86,7 @@ class RideService : Service(), SensorEventListener, LocationListener {
     private var leanRaw = 0f
     private var leanSmooth = 0f
     private var cornerArmed = false
+    private var lastLeanPublish = 0L
     private val rotMat = FloatArray(9)
     private val orient = FloatArray(3)
     private var azimuth = 0f
@@ -225,6 +226,10 @@ class RideService : Service(), SensorEventListener, LocationListener {
         if (st.leanInvert) lean = -lean
         leanSmooth += 0.15f * (lean - leanSmooth)
         val l = leanSmooth
+        // Arayüzü saniyede ~15 kez güncelle (sensör ~50 Hz gelir)
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastLeanPublish < 66) return
+        lastLeanPublish = nowMs
         RideRepo.update { s ->
             val moving = s.speedKmh > 10f
             s.copy(
