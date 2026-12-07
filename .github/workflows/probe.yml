@@ -1,0 +1,36 @@
+name: probe
+on: { push: { branches: [probe] } }
+permissions: { contents: write }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir out; cd out
+          UA="MotoPlay/4.0 (Android; MGLabs by Mahsun)"
+          t() { code=$(curl -s -A "$UA" -o "$1.img" -w "%{http_code} %{content_type} %{size_download}" -m 20 "$2"); echo "$1 $code" | tee -a res.txt; }
+          # Istanbul z15 x=19005 y=12290 ; z17 x=76020 y=49160
+          t carto_dark "https://a.basemaps.cartocdn.com/dark_all/15/19005/12290@2x.png"
+          t carto_dark_n "https://a.basemaps.cartocdn.com/dark_all/15/19005/12290.png"
+          t carto_voy "https://a.basemaps.cartocdn.com/rastertiles/voyager/15/19005/12290.png"
+          t esri_dg "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/15/12290/19005"
+          t esri_dg16 "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/17/49160/76020"
+          t esri_dgref "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/15/12290/19005"
+          t esri_street "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/17/49160/76020"
+          t esri_sat "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/17/49160/76020"
+          t esri_ref "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/17/49160/76020"
+          t esri_trans "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/17/49160/76020"
+          t osm "https://tile.openstreetmap.org/17/76020/49160.png"
+          t osmfr "https://a.tile.openstreetmap.fr/hot/17/76020/49160.png"
+          t topo "https://a.tile.opentopomap.org/15/19005/12290.png"
+          t cyclosm "https://a.tile-cyclosm.openstreetmap.fr/cyclosm/17/76020/49160.png"
+          t google_m "https://mt1.google.com/vt/lyrs=m&x=76020&y=49160&z=17"
+          t stadia "https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/17/76020/49160.png"
+          t osrm_ex "https://router.project-osrm.org/route/v1/driving/28.97,41.01;29.05,41.08?exclude=motorway&overview=false"
+          t osrm_ex2 "https://router.project-osrm.org/route/v1/driving/28.97,41.01;29.05,41.08?exclude=toll&overview=false"
+          t osrm_alt "https://router.project-osrm.org/route/v1/driving/28.97,41.01;29.05,41.08?alternatives=3&overview=false"
+          t ntfy "https://ntfy.sh/motoplay-probe-xyz/json?poll=1"
+          curl -s "https://router.project-osrm.org/route/v1/driving/28.97,41.01;29.05,41.08?exclude=motorway&overview=false" | head -c 300; echo
+          curl -s "https://router.project-osrm.org/route/v1/driving/28.97,41.01;29.05,41.08?alternatives=3&overview=false" | head -c 300; echo
+          cd ..; git init -q; git checkout -q -b probe-out; git add out; git -c user.name=ci -c user.email=ci@x commit -qm out
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" probe-out
