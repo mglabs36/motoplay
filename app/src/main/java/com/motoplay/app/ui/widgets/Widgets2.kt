@@ -209,16 +209,19 @@ internal fun WindCard(small: Boolean, modifier: Modifier) {
                 val rel = ((wx?.windDir ?: 0) - s.bearing + 360f) % 360f
                 Canvas(Modifier.fillMaxSize(if (small) 0.85f else 0.75f).aspectRatio(1f)) {
                     val r = size.minDimension / 2
-                    drawCircle(p.track, r, style = Stroke(r * 0.06f))
+                    val rr = r * 0.86f
+                    drawCircle(p.track, rr, style = Stroke(r * 0.07f))
+                    // gidiş yönü (üst) işareti
+                    drawCircle(p.muted, r * 0.06f, Offset(center.x, center.y - rr))
+                    // rüzgarın geldiği yönde, içe bakan ok
                     rotate(rel) {
                         val path = Path().apply {
-                            moveTo(center.x, center.y - r * 0.8f); lineTo(center.x - r * 0.22f, center.y - r * 0.4f)
-                            lineTo(center.x + r * 0.22f, center.y - r * 0.4f); close()
+                            moveTo(center.x, center.y - rr * 0.62f)
+                            lineTo(center.x - r * 0.17f, center.y - rr - r * 0.06f)
+                            lineTo(center.x + r * 0.17f, center.y - rr - r * 0.06f); close()
                         }
-                        drawLine(p.accent.copy(alpha = 0.5f), Offset(center.x, center.y - r * 0.4f), Offset(center.x, center.y + r * 0.7f), strokeWidth = r * 0.08f, cap = StrokeCap.Round)
-                        rotate(180f, center) { drawPath(path, p.accent) }
+                        drawPath(path, p.accent)
                     }
-                    drawCircle(p.muted, r * 0.06f, Offset(center.x, center.y - r))
                 }
                 BigVal(wx?.windKmh?.roundToInt()?.toString() ?: "--", "km/sa", size = if (small) 22.sp else 30.sp)
             }

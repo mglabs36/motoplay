@@ -226,7 +226,7 @@ internal fun LcdGauge(speed: Float, max: Int, limit: Int?, modifier: Modifier, c
             sevenSeg(txt[i], x0 + i * (dw + gap), y0, dw, dh, if (limit != null && speed > limit) Color(0xFF5A0D0D) else on, Color.Transparent)
         }
         val unit = tm.measure("KM/H", TextStyle(color = on, fontSize = (inner.height * 0.07f / density).coerceIn(9f, 16f).sp, fontWeight = FontWeight.Bold))
-        drawText(unit, topLeft = Offset(pad + inner.width - unit.size.width - pad, y0 + dh - unit.size.height))
+        drawText(unit, topLeft = Offset(pad + inner.width - unit.size.width - pad, pad * 1.5f))
         if (!compact) {
             val n = 20
             val by = y0 + dh + inner.height * 0.12f
@@ -390,14 +390,14 @@ internal fun RaceGauge(speed: Float, max: Int, limit: Int?, modifier: Modifier, 
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
             Canvas(Modifier.fillMaxWidth(0.92f).height(if (compact) 14.dp else 24.dp)) {
                 val n = 12
-                val r = min(size.height / 2, size.width / n / 2 * 0.8f)
+                val r = min(size.height / 2 * 0.8f, size.width / n / 2 * 0.62f)
                 val f = (speed / max).coerceIn(0f, 1f) * n
                 val flash = f >= n - 0.5f && (System.currentTimeMillis() / 150) % 2 == 0L
                 for (i in 0 until n) {
                     val cx = size.width * (i + 0.5f) / n
                     val col = when { i < 5 -> Color(0xFF00E676); i < 9 -> Color(0xFFFFD600); else -> Color(0xFFFF1744) }
                     val on = i < f && !flash
-                    if (on) drawCircle(col.copy(alpha = 0.3f), r * 1.5f, Offset(cx, size.height / 2))
+                    if (on) drawCircle(col.copy(alpha = 0.28f), r * 1.3f, Offset(cx, size.height / 2))
                     drawCircle(if (on) col else p.track, r, Offset(cx, size.height / 2))
                 }
             }
