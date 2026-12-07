@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -79,7 +81,7 @@ val downloadFonts by tasks.registering {
             val f = File(fontDir, name)
             if (!f.exists() || f.length() < 1000) {
                 try {
-                    java.net.URI(url).toURL().openStream().use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+                    URI(url).toURL().openStream().use { i -> f.outputStream().use { o -> i.copyTo(o) } }
                 } catch (e: Exception) {
                     f.delete()
                     logger.warn("Yazı tipi indirilemedi: $name (${e.message}) - sistem yazı tipi kullanılacak")
