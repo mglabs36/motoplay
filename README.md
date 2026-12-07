@@ -2,6 +2,8 @@
 
 Motosikletler için CarPlay tarzı Android sürüş paneli. Kotlin + Jetpack Compose. **Android 7.0 (API 24) ve üzeri.**
 
+Geliştirici: **MGLabs by Mahsun**
+
 ## Kurulum
 [Releases](../../releases) sayfasından en son `MotoPlay-v2.0.X.apk` dosyasını telefona indirip kur
 ("bilinmeyen kaynaklardan yükleme" iznini vermen gerekebilir).
@@ -15,14 +17,16 @@ Motosikletler için CarPlay tarzı Android sürüş paneli. Kotlin + Jetpack Com
   hazır düzenler (Şehir içi, Minimal, Tur, Pist) ve profiller
 - **Temalar:** Sport, Gece Mavisi, Gündüz, Neon, Karbon, Retro; vurgu rengi; otomatik gece/gündüz; arka plan fotoğrafı; tema paylaşma
 - **Sayfa geçişleri:** kayma, solma, 3D küp, yakınlaşma; kaydırma hassasiyeti
-- **Navigasyon:** OpenStreetMap haritası, adres arama, rota önizleme (mesafe, süre, varış), panelde rota takibi,
-  Google Haritalar / Waze ile sesli yol tarifi, ev/iş/favoriler, yakındaki benzinlik/şarj/otopark/servis
+- **Navigasyon:** uygulama içi adım adım Türkçe sesli yol tarifi, rotadan çıkınca yeniden hesaplama, rota önizleme,
+  gidilen rota ve mesafe otomatik kaydedilir; istenirse Google Haritalar / Waze; yakındaki benzinlik/şarj/otopark/servis/hastane/eczane
 - **Güvenlik:** düşme algılama + geri sayım + acil kişilere konumlu SMS, SOS, periyodik konum SMS'i, mola hatırlatıcısı,
   hız sınırı / hız kamerası / kişisel hız alarmı / yağmur tahmini uyarıları (sesli)
 - **Müzik ve iletişim:** Spotify / YouTube Music vb. kontrolü, gelen arama kartı, otomatik SMS yanıtı, SMS'i sesli okuma, Türkçe sesli komutlar
 - **Kayıtlar:** otomatik sürüş kaydı, rota haritası, hız ve yatış grafikleri, GPX paylaşma, haftalık/aylık istatistik
 - **Motor:** yakıt defteri (L/100 km, ₺/km, menzil), bakım hatırlatıcıları, km sayacı, motor profili
-- **Diğer:** hızlı ayarlar paneli, güneş modu (tam parlaklık), HUD modu, tam yedekleme / geri yükleme, Bluetooth ile otomatik açılma
+- **Bildirimler:** seçtiğin uygulamaların (WhatsApp, Telegram, SMS…) bildirimleri uygulama içinde, hızlı yanıt ve sesli okuma
+- **Hava durumu:** saatlik ve 7 günlük tahmin, hissedilen sıcaklık, rüzgar/ani rüzgar, nem, UV, sürüş uygunluk puanı
+- **Diğer:** yatayda otomatik yön kilidi, hızlı ayarlar paneli, güneş modu (tam parlaklık), HUD modu, tam yedekleme / geri yükleme, Bluetooth ile otomatik açılma
 
 ## Derleme
 GitHub Actions her push'ta APK derler ve Releases'e ekler; ayrıca örnek verilerle ekran görüntüleri çıkarıp `screenshots` dalına koyar.

@@ -52,6 +52,9 @@ object Json {
         put("tripAResetM", s.tripAResetM); put("tripAResetAt", s.tripAResetAt)
         put("tripBResetM", s.tripBResetM); put("tripBResetAt", s.tripBResetAt)
         put("speedAlarm", s.speedAlarm); put("sunMode", s.sunMode); put("rainAlerts", s.rainAlerts); put("haptics", s.haptics)
+        put("notifEnabled", s.notifEnabled); put("notifApps", JSONArray().apply { s.notifApps.forEach { put(it) } })
+        put("notifRead", s.notifRead); put("notifReadAlways", s.notifReadAlways)
+        put("autoLandscapeLock", s.autoLandscapeLock); put("orientationLock", s.orientationLock); put("navVoiceDefault", s.navVoiceDefault)
     }
 
     fun settings(o: JSONObject): AppSettings {
@@ -124,6 +127,13 @@ object Json {
             sunMode = bool("sunMode", false),
             rainAlerts = bool("rainAlerts", true),
             haptics = bool("haptics", true),
+            notifEnabled = bool("notifEnabled", true),
+            notifApps = o.optJSONArray("notifApps")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: d.notifApps,
+            notifRead = bool("notifRead", false),
+            notifReadAlways = bool("notifReadAlways", false),
+            autoLandscapeLock = bool("autoLandscapeLock", true),
+            orientationLock = int("orientationLock", 0),
+            navVoiceDefault = bool("navVoiceDefault", true),
         )
     }
 
@@ -212,14 +222,14 @@ object Json {
         put("id", s.id); put("start", s.start); put("end", s.end); put("distanceM", s.distanceM)
         put("movingMs", s.movingMs); put("maxSpeed", s.maxSpeed.toDouble()); put("avgSpeed", s.avgSpeed.toDouble())
         put("maxLeanLeft", s.maxLeanLeft.toDouble()); put("maxLeanRight", s.maxLeanRight.toDouble())
-        put("corners", s.corners); put("best0100Ms", s.best0100Ms)
+        put("corners", s.corners); put("best0100Ms", s.best0100Ms); put("title", s.title)
     }
 
     fun summary(o: JSONObject) = TripSummary(
         o.optString("id"), o.optLong("start"), o.optLong("end"), o.optDouble("distanceM"),
         o.optLong("movingMs"), o.optDouble("maxSpeed").toFloat(), o.optDouble("avgSpeed").toFloat(),
         o.optDouble("maxLeanLeft").toFloat(), o.optDouble("maxLeanRight").toFloat(),
-        o.optInt("corners"), o.optLong("best0100Ms")
+        o.optInt("corners"), o.optLong("best0100Ms"), o.optString("title", "")
     )
 
     fun trip(t: Trip) = JSONObject().put("summary", summary(t.summary)).put("points", JSONArray().apply {

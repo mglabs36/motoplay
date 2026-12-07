@@ -3,6 +3,8 @@ package com.motoplay.app
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.view.WindowManager
@@ -31,6 +33,21 @@ import com.motoplay.app.util.has
 import com.motoplay.app.util.toast
 import kotlinx.coroutines.launch
 
+/** Ekran yönü kilidi: yataya çevrilince otomatik kilitlenir, kullanıcı açana kadar kalır. */
+object OrientState {
+    /** Kilit yatay konumdayken açıldıysa, cihaz dik konuma gelene kadar yeniden kilitleme. */
+    var suppressAutoLock = false
+
+    fun unlock() {
+        suppressAutoLock = true
+        Store.updateSettings { it.copy(orientationLock = 0) }
+    }
+
+    fun lockCurrent(landscape: Boolean) {
+        Store.updateSettings { it.copy(orientationLock = if (landscape) 1 else 2) }
+    }
+}
+
 class MainActivity : ComponentActivity() {
 
     private val voiceText = mutableStateOf<String?>(null)
@@ -47,6 +64,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Store.init(this)
+        checkAutoLock(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideSystemBars()
 
@@ -56,6 +74,12 @@ class MainActivity : ComponentActivity() {
                 Store.settings.collect { s ->
                     if (s.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    val wanted = when (s.orientationLock) {
+                        1 -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        2 -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                        else -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                    }
+                    if (requestedOrientation != wanted) requestedOrientation = wanted
                     val lp = window.attributes
                     val b = if (s.sunMode) 1f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
                     if (lp.screenBrightness != b) { lp.screenBrightness = b; window.attributes = lp }
@@ -67,6 +91,20 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
                 MotoPlayRoot(voiceText, onVoice = ::startVoice, onOnboarded = { requestLocationIfNeeded() })
             }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        checkAutoLock(newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE)
+    }
+
+    private fun checkAutoLock(landscape: Boolean) {
+        val s = Store.settings.value
+        if (!landscape) { OrientState.suppressAutoLock = false; return }
+        if (s.autoLandscapeLock && s.orientationLock == 0 && !OrientState.suppressAutoLock) {
+            OrientState.lockCurrent(true)
+            RideRepo.alert("Yatay konum kilitlendi • açmak için üstteki kilide dokun")
         }
     }
 

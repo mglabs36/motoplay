@@ -11,11 +11,52 @@ data class RideAlert(val text: String, val kind: AlertKind, val time: Long = Sys
 
 enum class ZeroState { IDLE, ARMED, RUNNING, DONE }
 
+data class NavGuide(
+    val stepIdx: Int,
+    val distToStepM: Double,
+    val type: String,
+    val modifier: String?,
+    val exit: Int?,
+    val instruction: String,
+    val street: String,
+    val nextInstruction: String?,
+    val nextType: String?,
+    val nextModifier: String?,
+    val offRoute: Boolean,
+    val totalM: Double,
+)
+
+data class HourWx(val time: Long, val tempC: Float, val code: Int, val rainProb: Int, val windKmh: Float)
+data class DayWx(val time: Long, val code: Int, val maxC: Float, val minC: Float, val rainProb: Int, val windMax: Float, val uvMax: Float, val sunrise: String?, val sunset: String?)
+
 data class Weather(
     val tempC: Float, val code: Int, val windKmh: Float, val time: Long,
     val rainProb: Int = 0, val rainInMin: Int? = null, val sunrise: String? = null, val sunset: String? = null,
     val sunriseMs: Long = 0L, val sunsetMs: Long = 0L,
-)
+    val feelsC: Float = tempC, val humidity: Int = 0, val windDir: Int = 0, val gustKmh: Float = 0f,
+    val pressure: Float = 0f, val uv: Float = 0f, val precipMm: Float = 0f, val isDay: Boolean = true,
+    val visibilityKm: Float? = null, val place: String? = null,
+    val hourly: List<HourWx> = emptyList(), val daily: List<DayWx> = emptyList(),
+) {
+    /** Sürüş konforu: 0-100 */
+    val rideScore: Int get() {
+        var sc = 100f
+        if (feelsC < 15) sc -= (15 - feelsC) * 3.5f
+        if (feelsC > 30) sc -= (feelsC - 30) * 4f
+        sc -= rainProb * 0.45f
+        if (precipMm > 0.1f) sc -= 35
+        if (gustKmh > 35) sc -= (gustKmh - 35) * 1.2f
+        if (code in 45..48) sc -= 20
+        if (code in 71..86 || code >= 95) sc -= 50
+        return sc.toInt().coerceIn(0, 100)
+    }
+    val rideText: String get() = when {
+        rideScore >= 75 -> "Sürüş için ideal"
+        rideScore >= 50 -> "Sürülebilir, dikkatli ol"
+        rideScore >= 25 -> "Zorlu koşullar"
+        else -> "Sürüş önerilmez"
+    }
+}
 
 data class Poi(val name: String, val lat: Double, val lon: Double, val distanceM: Float, val kind: String)
 
@@ -72,6 +113,9 @@ data class RideState(
     val destRemainingM: Double? = null,
     val destEtaMs: Long? = null,
     val routeLoading: Boolean = false,
+    val nav: NavGuide? = null,
+    val navVoice: Boolean = true,
+    val navRecording: Boolean = false,
 ) {
     val bestLap: Long? get() = laps.minOrNull()
     val avgSpeed: Float get() = if (movingMs > 0) (distanceM / 1000.0 / (movingMs / 3_600_000.0)).toFloat() else 0f
@@ -105,6 +149,9 @@ object RideRepo {
         data object StopLaps : Command
         data object ResetG : Command
         data class SetDestination(val place: com.motoplay.app.data.Place) : Command
+        data class StartNav(val place: com.motoplay.app.data.Place) : Command
+        data object ToggleNavVoice : Command
+        data object Reroute : Command
         data object ClearDestination : Command
     }
 

@@ -48,6 +48,14 @@ class MediaListenerService : NotificationListenerService() {
         MediaHub.detach()
         super.onListenerDisconnected()
     }
+
+    override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) {
+        if (sbn != null) runCatching { com.motoplay.app.data.Store.init(this); NotifHub.onPosted(this, sbn) }
+    }
+
+    override fun onNotificationRemoved(sbn: android.service.notification.StatusBarNotification?) {
+        if (sbn != null) runCatching { NotifHub.onRemoved(sbn) }
+    }
 }
 
 /** Spotify, YouTube Music vb. çalan uygulamayı izler ve kontrol eder. */

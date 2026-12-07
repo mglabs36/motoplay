@@ -2,6 +2,8 @@ package com.motoplay.app.net
 
 import com.motoplay.app.ride.Poi
 import com.motoplay.app.ride.Weather
+import com.motoplay.app.ride.HourWx
+import com.motoplay.app.ride.DayWx
 import com.motoplay.app.util.Geo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -19,30 +21,56 @@ import java.util.Locale
  *  - Open-Meteo: hava durumu
  */
 object OsmApi {
-    private const val UA = "MotoPlay/1.0 (Android motosiklet paneli)"
+    private const val UA = "MotoPlay/3.0 (Android; MGLabs; github.com/mglabs36/motoplay)"
+    // overpass-api.de sık sık "kapasite dolu" (502) dönüyor; çalışan aynalar önce denenir.
     private val overpassHosts = listOf(
+        "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
         "https://overpass-api.de/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter",
     )
+    @Volatile private var preferredHost = 0
 
-    private fun get(url: String, timeoutMs: Int = 12000): String {
+    private fun open(url: String, timeoutMs: Int): HttpURLConnection {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = timeoutMs
         c.readTimeout = timeoutMs
         c.setRequestProperty("User-Agent", UA)
         c.setRequestProperty("Accept-Language", "tr")
+        return c
+    }
+
+    private fun get(url: String, timeoutMs: Int = 12000): String {
+        val c = open(url, timeoutMs)
         try {
             if (c.responseCode !in 200..299) throw RuntimeException("HTTP ${c.responseCode}")
             return c.inputStream.bufferedReader().use { it.readText() }
         } finally { c.disconnect() }
     }
 
-    private fun overpass(query: String): JSONArray {
+    private fun post(url: String, form: String, timeoutMs: Int): String {
+        val c = open(url, timeoutMs)
+        try {
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+            c.outputStream.use { it.write(form.toByteArray()) }
+            if (c.responseCode !in 200..299) throw RuntimeException("HTTP ${c.responseCode}")
+            return c.inputStream.bufferedReader().use { it.readText() }
+        } finally { c.disconnect() }
+    }
+
+    private fun overpass(query: String, timeoutMs: Int = 20000): JSONArray {
         var last: Exception? = null
-        for (h in overpassHosts) {
+        val order = overpassHosts.indices.map { (it + preferredHost) % overpassHosts.size }
+        for (i in order) {
             try {
-                val body = get("$h?data=" + URLEncoder.encode(query, "UTF-8"), 15000)
-                return JSONObject(body).optJSONArray("elements") ?: JSONArray()
+                val body = post(overpassHosts[i], "data=" + URLEncoder.encode(query, "UTF-8"), timeoutMs).trim()
+                // Bazı sunucular hata durumunda HTTP 200 ile HTML döner
+                if (!body.startsWith("{")) throw RuntimeException("Geçersiz yanıt")
+                val arr = JSONObject(body).optJSONArray("elements") ?: JSONArray()
+                preferredHost = i
+                return arr
             } catch (e: Exception) { last = e }
         }
         throw last ?: RuntimeException("Overpass")
@@ -99,29 +127,59 @@ object OsmApi {
         }
     }
 
-    enum class PoiKind(val label: String, val filter: String) {
-        FUEL("Benzinlik", "[amenity=fuel]"),
-        CHARGE("Şarj istasyonu", "[amenity=charging_station]"),
-        MOTO_PARK("Motosiklet parkı", "[amenity=motorcycle_parking]"),
-        PARKING("Otopark", "[amenity=parking]"),
-        MOTO_SHOP("Motosiklet servisi", "[shop=motorcycle]"),
-        CAFE("Kafe / mola", "[amenity=cafe]"),
-        HOSPITAL("Hastane", "[amenity=hospital]"),
+    enum class PoiKind(val label: String, val filter: String, val tag: String, val q: String) {
+        FUEL("Benzinlik", "[amenity=fuel]", "amenity:fuel", "fuel"),
+        CHARGE("Şarj istasyonu", "[amenity=charging_station]", "amenity:charging_station", "charging"),
+        MOTO_PARK("Motosiklet parkı", "[amenity=motorcycle_parking]", "amenity:motorcycle_parking", "motorcycle parking"),
+        PARKING("Otopark", "[amenity=parking]", "amenity:parking", "parking"),
+        MOTO_SHOP("Motosiklet servisi", "[shop=motorcycle]", "shop:motorcycle", "motorcycle"),
+        REPAIR("Oto / moto tamir", "[shop=car_repair]", "shop:car_repair", "repair"),
+        CAFE("Kafe / mola", "[amenity=cafe]", "amenity:cafe", "cafe"),
+        RESTAURANT("Restoran", "[amenity=restaurant]", "amenity:restaurant", "restaurant"),
+        HOSPITAL("Hastane", "[amenity=hospital]", "amenity:hospital", "hospital"),
+        PHARMACY("Eczane", "[amenity=pharmacy]", "amenity:pharmacy", "pharmacy"),
+        ATM("ATM", "[amenity=atm]", "amenity:atm", "atm"),
     }
 
     suspend fun nearby(lat: Double, lon: Double, kind: PoiKind, radiusM: Int = 6000): List<Poi> = withContext(Dispatchers.IO) {
-        val q = "[out:json][timeout:15];(node(around:$radiusM,${f(lat)},${f(lon)})${kind.filter};" +
-                "way(around:$radiusM,${f(lat)},${f(lon)})${kind.filter};);out center 40;"
-        val els = overpass(q)
-        (0 until els.length()).mapNotNull {
-            val o = els.getJSONObject(it)
-            val la = if (o.has("lat")) o.getDouble("lat") else o.optJSONObject("center")?.optDouble("lat") ?: return@mapNotNull null
-            val lo = if (o.has("lon")) o.getDouble("lon") else o.optJSONObject("center")?.optDouble("lon") ?: return@mapNotNull null
-            val tags = o.optJSONObject("tags")
-            val name = tags?.optString("name")?.ifBlank { null }
-                ?: tags?.optString("brand")?.ifBlank { null } ?: kind.label
-            Poi(name, la, lo, Geo.distanceM(lat, lon, la, lo), kind.label)
-        }.sortedBy { it.distanceM }
+        val viaOverpass = runCatching {
+            val q = "[out:json][timeout:25];(node(around:$radiusM,${f(lat)},${f(lon)})${kind.filter};" +
+                    "way(around:$radiusM,${f(lat)},${f(lon)})${kind.filter};);out center 40;"
+            val els = overpass(q, 25000)
+            (0 until els.length()).mapNotNull {
+                val o = els.getJSONObject(it)
+                val la = if (o.has("lat")) o.getDouble("lat") else o.optJSONObject("center")?.optDouble("lat") ?: return@mapNotNull null
+                val lo = if (o.has("lon")) o.getDouble("lon") else o.optJSONObject("center")?.optDouble("lon") ?: return@mapNotNull null
+                val tags = o.optJSONObject("tags")
+                val name = tags?.optString("name")?.ifBlank { null } ?: tags?.optString("brand")?.ifBlank { null } ?: kind.label
+                Poi(name, la, lo, Geo.distanceM(lat, lon, la, lo), kind.label)
+            }.sortedBy { it.distanceM }
+        }
+        val list = viaOverpass.getOrNull()
+        if (list != null && list.isNotEmpty()) return@withContext list
+        // Yedek: Photon (komoot) arama servisi, kutu içinde etiket filtresiyle
+        val viaPhoton = runCatching { photon(lat, lon, kind, radiusM) }
+        viaPhoton.getOrNull()?.let { if (it.isNotEmpty() || list != null) return@withContext it }
+        if (list != null) return@withContext list
+        throw viaOverpass.exceptionOrNull() ?: RuntimeException("Bağlantı hatası")
+    }
+
+    private fun photon(lat: Double, lon: Double, kind: PoiKind, radiusM: Int): List<Poi> {
+        val d = radiusM / 111_000.0
+        val dl = d / kotlin.math.cos(Math.toRadians(lat)).coerceAtLeast(0.2)
+        val url = "https://photon.komoot.io/api/?q=" + URLEncoder.encode(kind.q, "UTF-8") +
+                "&limit=40&osm_tag=" + kind.tag + "&lat=${f(lat)}&lon=${f(lon)}" +
+                "&bbox=${f(lon - dl)},${f(lat - d)},${f(lon + dl)},${f(lat + d)}"
+        val feats = JSONObject(get(url, 15000)).optJSONArray("features") ?: JSONArray()
+        return (0 until feats.length()).mapNotNull {
+            val ft = feats.getJSONObject(it)
+            val c = ft.optJSONObject("geometry")?.optJSONArray("coordinates") ?: return@mapNotNull null
+            val lo = c.getDouble(0); val la = c.getDouble(1)
+            val pr = ft.optJSONObject("properties")
+            val name = pr?.optString("name")?.ifBlank { null } ?: kind.label
+            val street = pr?.optString("street")?.ifBlank { null }
+            Poi(if (street != null && name == kind.label) "$name, $street" else name, la, lo, Geo.distanceM(lat, lon, la, lo), kind.label)
+        }.filter { it.distanceM <= radiusM * 1.5f }.sortedBy { it.distanceM }
     }
 
     data class SearchResult(val name: String, val lat: Double, val lon: Double)
@@ -142,26 +200,47 @@ object OsmApi {
 
     suspend fun weather(lat: Double, lon: Double): Weather = withContext(Dispatchers.IO) {
         val url = "https://api.open-meteo.com/v1/forecast?latitude=${f(lat)}&longitude=${f(lon)}" +
-                "&current=temperature_2m,weather_code,wind_speed_10m&hourly=precipitation_probability,precipitation" +
-                "&forecast_hours=3&daily=sunrise,sunset&forecast_days=1&timezone=auto"
+                "&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m," +
+                "wind_direction_10m,wind_gusts_10m,surface_pressure,uv_index,is_day" +
+                "&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,visibility&forecast_hours=25" +
+                "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,sunrise,sunset,uv_index_max" +
+                "&forecast_days=7&timezone=auto"
         val root = JSONObject(get(url))
         val c = root.getJSONObject("current")
+        val off = root.optInt("utc_offset_seconds", 0) * 1000L
         val h = root.optJSONObject("hourly")
+        val ht = h?.optJSONArray("time")
         val probs = h?.optJSONArray("precipitation_probability")
         val prec = h?.optJSONArray("precipitation")
         var prob = 0
         var rainIn: Int? = null
         for (i in 0 until minOf(2, probs?.length() ?: 0)) prob = maxOf(prob, probs!!.optInt(i))
         for (i in 0 until minOf(3, prec?.length() ?: 0)) if (prec!!.optDouble(i) >= 0.2) { rainIn = i * 60; break }
+        val hourly = (0 until minOf(25, ht?.length() ?: 0)).map { i ->
+            HourWx(parseLocal(ht!!.optString(i), off), h!!.optJSONArray("temperature_2m")?.optDouble(i)?.toFloat() ?: 0f,
+                h!!.optJSONArray("weather_code")?.optInt(i) ?: 0, probs?.optInt(i) ?: 0, h!!.optJSONArray("wind_speed_10m")?.optDouble(i)?.toFloat() ?: 0f)
+        }
+        val vis = h?.optJSONArray("visibility")?.optDouble(0)?.takeIf { !it.isNaN() }?.let { (it / 1000).toFloat() }
         val d = root.optJSONObject("daily")
+        val dt = d?.optJSONArray("time")
+        val daily = (0 until (dt?.length() ?: 0)).map { i ->
+            DayWx(parseLocal(dt!!.optString(i) + "T12:00", off), d!!.optJSONArray("weather_code")?.optInt(i) ?: 0,
+                d!!.optJSONArray("temperature_2m_max")?.optDouble(i)?.toFloat() ?: 0f, d!!.optJSONArray("temperature_2m_min")?.optDouble(i)?.toFloat() ?: 0f,
+                d!!.optJSONArray("precipitation_probability_max")?.optInt(i) ?: 0, d!!.optJSONArray("wind_speed_10m_max")?.optDouble(i)?.toFloat() ?: 0f,
+                d!!.optJSONArray("uv_index_max")?.optDouble(i)?.toFloat() ?: 0f,
+                d!!.optJSONArray("sunrise")?.optString(i)?.substringAfter('T')?.take(5), d!!.optJSONArray("sunset")?.optString(i)?.substringAfter('T')?.take(5))
+        }
         val sr = d?.optJSONArray("sunrise")?.optString(0)
         val ss = d?.optJSONArray("sunset")?.optString(0)
-        val off = root.optInt("utc_offset_seconds", 0) * 1000L
+        fun cf(k: String) = c.optDouble(k).let { if (it.isNaN()) 0f else it.toFloat() }
         Weather(
-            c.optDouble("temperature_2m").toFloat(), c.optInt("weather_code"), c.optDouble("wind_speed_10m").toFloat(), System.currentTimeMillis(),
+            cf("temperature_2m"), c.optInt("weather_code"), cf("wind_speed_10m"), System.currentTimeMillis(),
             rainProb = prob, rainInMin = rainIn,
             sunrise = sr?.substringAfter('T')?.take(5), sunset = ss?.substringAfter('T')?.take(5),
             sunriseMs = parseLocal(sr, off), sunsetMs = parseLocal(ss, off),
+            feelsC = cf("apparent_temperature"), humidity = c.optInt("relative_humidity_2m"), windDir = c.optInt("wind_direction_10m"),
+            gustKmh = cf("wind_gusts_10m"), pressure = cf("surface_pressure"), uv = cf("uv_index"), precipMm = cf("precipitation"),
+            isDay = c.optInt("is_day", 1) == 1, visibilityKm = vis, hourly = hourly, daily = daily,
         )
     }
 
@@ -173,16 +252,37 @@ object OsmApi {
         }.getOrDefault(0L)
     }
 
-    data class Route(val points: List<Pair<Double, Double>>, val distanceM: Double, val durationS: Double)
+    data class Step(
+        val lat: Double, val lon: Double, val type: String, val modifier: String?, val exit: Int?,
+        val name: String, val distanceM: Double, val durationS: Double, val ref: String = "",
+    )
 
-    /** OSRM ile rota (sürüş profili). */
-    suspend fun route(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double): Route = withContext(Dispatchers.IO) {
-        val url = "https://router.project-osrm.org/route/v1/driving/${f(fromLon)},${f(fromLat)};${f(toLon)},${f(toLat)}" +
-                "?overview=full&geometries=geojson"
+    data class Route(val points: List<Pair<Double, Double>>, val distanceM: Double, val durationS: Double, val steps: List<Step> = emptyList())
+
+    /** OSRM ile rota (sürüş profili), adım adım yönlendirme bilgisiyle. */
+    suspend fun route(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double, bearing: Float? = null): Route = withContext(Dispatchers.IO) {
+        var url = "https://router.project-osrm.org/route/v1/driving/${f(fromLon)},${f(fromLat)};${f(toLon)},${f(toLat)}" +
+                "?overview=full&geometries=geojson&steps=true"
+        if (bearing != null) url += "&bearings=${bearing.toInt().coerceIn(0, 359)},60;"
         val r = JSONObject(get(url, 15000)).getJSONArray("routes").getJSONObject(0)
         val coords = r.getJSONObject("geometry").getJSONArray("coordinates")
         val pts = (0 until coords.length()).map { val a = coords.getJSONArray(it); a.getDouble(1) to a.getDouble(0) }
-        Route(pts, r.optDouble("distance"), r.optDouble("duration"))
+        val steps = ArrayList<Step>()
+        val legs = r.optJSONArray("legs") ?: JSONArray()
+        for (l in 0 until legs.length()) {
+            val st = legs.getJSONObject(l).optJSONArray("steps") ?: continue
+            for (i in 0 until st.length()) {
+                val s = st.getJSONObject(i)
+                val m = s.getJSONObject("maneuver")
+                val loc = m.getJSONArray("location")
+                steps.add(Step(
+                    loc.getDouble(1), loc.getDouble(0), m.optString("type"), m.optString("modifier").ifBlank { null },
+                    if (m.has("exit")) m.optInt("exit") else null, s.optString("name"), s.optDouble("distance"), s.optDouble("duration"),
+                    s.optString("ref"),
+                ))
+            }
+        }
+        Route(pts, r.optDouble("distance"), r.optDouble("duration"), steps)
     }
 
     fun weatherText(code: Int): String = when (code) {

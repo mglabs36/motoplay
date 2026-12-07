@@ -24,6 +24,11 @@ sealed interface Screen {
     data object About : Screen
     data object Quick : Screen
     data object Backup : Screen
+    data object Drive : Screen
+    data object Weather : Screen
+    data object Notifications : Screen
+    data object NotifApps : Screen
+    data object BikeEdit : Screen
 }
 
 class AppActions(

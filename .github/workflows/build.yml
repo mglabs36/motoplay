@@ -31,7 +31,7 @@ jobs:
       - name: APK'yi adlandır
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk out/MotoPlay-v2.0.${{ github.run_number }}.apk
+          cp app/build/outputs/apk/release/app-release.apk out/MotoPlay-v3.0.${{ github.run_number }}.apk
 
       - uses: actions/upload-artifact@v4
         with:
@@ -42,9 +42,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v2.0.${{ github.run_number }}" out/*.apk \
+          gh release create "v3.0.${{ github.run_number }}" out/*.apk \
             --target "${{ github.sha }}" \
-            --title "MotoPlay v2.0.${{ github.run_number }}" \
+            --title "MotoPlay v3.0.${{ github.run_number }}" \
             --notes "Otomatik derleme (${GITHUB_REF_NAME}). Telefona indirip kurun. Android 7.0 ve üzeri." \
             --latest
 

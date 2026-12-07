@@ -56,17 +56,19 @@ import java.util.Locale
 private fun ToggleTile(title: String, icon: ImageVector, on: Boolean, modifier: Modifier = Modifier, sub: String? = null, color: Color? = null, onClick: () -> Unit) {
     val p = LocalPalette.current
     val c = color ?: p.accent
-    Column(
-        modifier.height(112.dp).pressable(onClick = onClick).clip(RoundedCornerShape(24.dp))
-            .background(if (on) Brush.verticalGradient(listOf(c, lerpColor(c, Color.Black, 0.25f))) else Brush.verticalGradient(listOf(p.surface2, p.surface)))
-            .border(1.dp, if (on) Color.Transparent else p.stroke, RoundedCornerShape(24.dp)).padding(14.dp),
-        verticalArrangement = Arrangement.SpaceBetween
+    val fg = if (on) (if (c.red * 0.299f + c.green * 0.587f + c.blue * 0.114f > 0.6f) Color.Black else Color.White) else p.text
+    Key3D(
+        modifier.height(118.dp), shape = RoundedCornerShape(24.dp),
+        face = if (on) Brush.verticalGradient(listOf(lerpColor(c, Color.White, 0.12f), lerpColor(c, Color.Black, 0.1f))) else Brush.verticalGradient(listOf(p.surface2, p.surface)),
+        side = if (on) lerpColor(c, Color.Black, 0.5f) else lerpColor(p.surface, Color.Black, 0.55f),
+        border = if (on) Color.Transparent else p.stroke, depth = 5.dp, fill = true, onClick = onClick,
     ) {
-        Icon(icon, null, tint = if (on) (if (c.red * 0.299f + c.green * 0.587f + c.blue * 0.114f > 0.6f) Color.Black else Color.White) else c, modifier = Modifier.size(30.dp))
-        Column {
-            Text(title, color = if (on) (if (c.red * 0.299f + c.green * 0.587f + c.blue * 0.114f > 0.6f) Color.Black else Color.White) else p.text,
-                fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            if (sub != null) Text(sub, color = if (on) Color.White.copy(alpha = 0.8f) else p.muted, fontSize = 12.sp, maxLines = 1)
+        Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Icon(icon, null, tint = if (on) fg else c, modifier = Modifier.size(30.dp))
+            Column {
+                Text(title, color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                if (sub != null) Text(sub, color = if (on) fg.copy(alpha = 0.8f) else p.muted, fontSize = 12.sp, maxLines = 1)
+            }
         }
     }
 }
@@ -87,7 +89,11 @@ fun QuickSettingsScreen() {
                 if (s.recording) "%.1f km".format(s.distanceM / 1000) else null, p.danger) {
                 RideRepo.send(if (s.recording) RideRepo.Command.StopRecording else RideRepo.Command.StartRecording)
             },
+            T("Yön kilidi", Icons.Filled.ScreenLockRotation, st.orientationLock != 0, when (st.orientationLock) { 1 -> "Yatay kilitli"; 2 -> "Dikey kilitli"; else -> "Serbest" }) {
+                if (st.orientationLock != 0) com.motoplay.app.OrientState.unlock() else com.motoplay.app.OrientState.lockCurrent(landscape)
+            },
             T("Sesli uyarı", Icons.Filled.RecordVoiceOver, st.voiceAlerts) { Store.updateSettings { it.copy(voiceAlerts = !it.voiceAlerts) } },
+            T("Bildirimler", Icons.Filled.Notifications, st.notifEnabled, "Uygulama içi") { Store.updateSettings { it.copy(notifEnabled = !it.notifEnabled) } },
             T("Güneş modu", Icons.Filled.WbSunny, st.sunMode, "Tam parlaklık", Color(0xFFFFB300)) { Store.updateSettings { it.copy(sunMode = !it.sunMode) } },
             T("Ekran açık", Icons.Filled.LightMode, st.keepScreenOn) { Store.updateSettings { it.copy(keepScreenOn = !it.keepScreenOn) } },
             T("Gece/gündüz", Icons.Filled.Brightness4, st.autoDayNight, "Otomatik tema") { Store.updateSettings { it.copy(autoDayNight = !it.autoDayNight) } },

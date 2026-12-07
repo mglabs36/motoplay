@@ -28,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -160,7 +161,7 @@ fun DashboardScreen(pagerState: PagerState, editing: Boolean, setEditing: (Boole
                     val page = pages.getOrNull(idx) ?: return@HorizontalPager
                     val offset = (pagerState.currentPage - idx) + pagerState.currentPageOffsetFraction
                     Box(Modifier.fillMaxSize().pageTransition(st.transition, offset).padding(horizontal = 6.dp)) {
-                        DashboardGrid(page, cols, rows, editing, setEditing = setEditing, onDragging = { dragging = it })
+                        DashboardGrid(page, cols, rows, editing, setEditing = setEditing, onDragging = { dragging = it }, onAddSlot = { showGallery = true })
                     }
                 }
                 if (st.indicator != IndicatorStyle.DOCK && pages.size > 1) PageDots(pages, pagerState.currentPage)
@@ -173,15 +174,20 @@ fun DashboardScreen(pagerState: PagerState, editing: Boolean, setEditing: (Boole
 
     if (showGallery) {
         val page = pages.getOrNull(pagerState.currentPage)
-        if (page != null) WidgetGallery(onDismiss = { showGallery = false }) { t ->
-            val size = t.sizes.firstOrNull { it.first <= cols && it.second <= rows } ?: (1 to 1)
+        if (page != null) WidgetGallery(page.name, cols, rows, onDismiss = { showGallery = false }) { t, size ->
             Store.updatePage(page.id) { it.copy(widgets = it.widgets + WidgetItem(type = t, w = size.first, h = size.second)) }
             showGallery = false
         }
     }
     if (showPageSettings) {
         val page = pages.getOrNull(pagerState.currentPage)
-        if (page != null) PageSettingsDialog(page, canDelete = pages.size > 1, onDismiss = { showPageSettings = false }, onMove = { dir ->
+        if (page != null) PageSettingsDialog(page, canDelete = pages.size > 1, onDismiss = { showPageSettings = false }, onDuplicate = {
+            Store.updateActiveProfile { pr ->
+                val i = pr.pages.indexOfFirst { it.id == page.id }
+                pr.copy(pages = pr.pages.toMutableList().apply { add(i + 1, page.copy(id = newId(), name = page.name + " (kopya)", widgets = page.widgets.map { it.copy(id = newId()) })) })
+            }
+            showPageSettings = false
+        }, onMove = { dir ->
             val i = pages.indexOfFirst { it.id == page.id }
             val j = (i + dir).coerceIn(0, pages.size - 1)
             if (i != j) {
@@ -241,6 +247,7 @@ private fun PageDots(pages: List<DashPage>, current: Int) {
 @Composable
 private fun StatusBar(onClick: () -> Unit) {
     val p = LocalPalette.current
+    val actions = LocalActions.current
     val ctx = LocalContext.current
     val ride by RideRepo.state.collectAsState()
     val now by produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) } }
@@ -265,7 +272,7 @@ private fun StatusBar(onClick: () -> Unit) {
             Spacer(Modifier.width(8.dp))
         }
         val dest = ride.destination
-        if (dest != null && ride.destRemainingM != null) {
+        if (dest != null && ride.destRemainingM != null) Box(Modifier.clickable { actions.open(Screen.Drive) }) {
             Pill("${com.motoplay.app.util.Fmt.km(ride.destRemainingM!!)}" + (ride.destEtaMs?.let { " • " + com.motoplay.app.util.Fmt.time(it) } ?: ""), p.accent, icon = Icons.Filled.Flag)
         }
         Spacer(Modifier.weight(1f))
@@ -274,6 +281,25 @@ private fun StatusBar(onClick: () -> Unit) {
             Text(" ${w.tempC.roundToInt()}°", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.width(14.dp))
         }
+        val st by Store.settings.collectAsState()
+        val notifs by com.motoplay.app.media.NotifHub.list.collectAsState()
+        val unread = notifs.count { !it.seen }
+        if (st.orientationLock != 0) {
+            Row(Modifier.clip(RoundedCornerShape(50)).background(p.accent.copy(alpha = 0.18f)).clickable { com.motoplay.app.OrientState.unlock() }
+                .padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.ScreenLockRotation, "Yön kilidi", tint = p.accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Kilitli", color = p.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(12.dp))
+        }
+        Box(Modifier.size(34.dp).clip(CircleShape).clickable { actions.open(Screen.Notifications) }, contentAlignment = Alignment.Center) {
+            Icon(if (unread > 0) Icons.Filled.NotificationsActive else Icons.Filled.Notifications, "Bildirimler", tint = if (unread > 0) p.accent else p.muted, modifier = Modifier.size(20.dp))
+            if (unread > 0) Box(Modifier.align(Alignment.TopEnd).size(16.dp).clip(CircleShape).background(p.danger), contentAlignment = Alignment.Center) {
+                Text(if (unread > 9) "9+" else "$unread", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.width(10.dp))
         if (sys.headset) { Icon(Icons.Filled.Headset, "Kulaklık bağlı", tint = p.accent, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)) }
         Icon(if (ride.hasFix) Icons.Filled.GpsFixed else Icons.Filled.GpsNotFixed, "GPS", tint = if (ride.hasFix) p.good else p.warn, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
@@ -316,11 +342,11 @@ private fun Dock(landscape: Boolean, pages: List<DashPage>, pagerState: PagerSta
     @Composable
     fun DockIcon(icon: ImageVector, desc: String, selected: Boolean = false, round: Boolean = false, onClick: () -> Unit) {
         val shape = if (round) CircleShape else RoundedCornerShape(18.dp)
-        Box(
-            Modifier.size(btn).pressable(onClick = onClick).clip(shape)
-                .background(if (selected) Brush.verticalGradient(listOf(p.accent, lerpColor(p.accent, Color.Black, 0.3f))) else Brush.verticalGradient(listOf(p.surface2, p.surface)))
-                .border(1.dp, if (selected) Color.Transparent else p.stroke, shape),
-            contentAlignment = Alignment.Center
+        Key3D(
+            Modifier.size(btn + 4.dp), shape = shape,
+            face = if (selected) Brush.verticalGradient(listOf(lerpColor(p.accent, Color.White, 0.12f), p.accent)) else Brush.verticalGradient(listOf(lerpColor(p.surface2, Color.White, 0.05f), p.surface)),
+            side = if (selected) lerpColor(p.accent, Color.Black, 0.5f) else lerpColor(p.surface, Color.Black, 0.55f),
+            border = if (selected) Color.Transparent else p.stroke, depth = 4.dp, fill = true, onClick = onClick,
         ) { Icon(icon, desc, tint = if (selected) p.onAccent else p.text, modifier = Modifier.size(btn * 0.46f)) }
     }
 
@@ -382,7 +408,7 @@ private fun EditToolbar(pageName: String, onDone: () -> Unit, onAdd: () -> Unit,
 }
 
 @Composable
-fun DashboardGrid(page: DashPage, cols: Int, rows: Int, editing: Boolean, setEditing: (Boolean) -> Unit, onDragging: (Boolean) -> Unit) {
+fun DashboardGrid(page: DashPage, cols: Int, rows: Int, editing: Boolean, setEditing: (Boolean) -> Unit, onDragging: (Boolean) -> Unit, onAddSlot: () -> Unit = {}) {
     val p = LocalPalette.current
     val placed = remember(page.widgets, cols, rows) { pack(page.widgets, cols, rows) }
     val hidden = placed.count { it == null }
@@ -398,10 +424,31 @@ fun DashboardGrid(page: DashPage, cols: Int, rows: Int, editing: Boolean, setEdi
         val cellWpx = with(density) { cellW.toPx() }
         val cellHpx = with(density) { cellH.toPx() }
 
-        if (page.widgets.isEmpty()) {
+        if (editing) {
+            // Boş hücreler: dokununca kart ekle
+            val occ = Array(rows) { BooleanArray(cols) }
+            placed.forEach { q -> if (q != null) for (yy in q.y until q.y + q.h) for (xx in q.x until q.x + q.w) occ[yy][xx] = true }
+            for (yy in 0 until rows) for (xx in 0 until cols) if (!occ[yy][xx]) {
+                Box(
+                    Modifier.offset { IntOffset((xx * cellWpx).roundToInt(), (yy * cellHpx).roundToInt()) }.size(cellW, cellH).padding(6.dp)
+                        .clip(RoundedCornerShape(22.dp)).background(p.accent.copy(alpha = 0.05f))
+                        .drawBehind {
+                            drawRoundRect(p.accent.copy(alpha = 0.55f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(22.dp.toPx()),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(18f, 12f))))
+                        }
+                        .clickable { onAddSlot() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Filled.AddCircle, null, tint = p.accent, modifier = Modifier.size(36.dp))
+                        Text("Kart ekle", color = p.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        } else if (page.widgets.isEmpty()) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Filled.Dashboard, null, tint = p.muted, modifier = Modifier.size(56.dp))
-                Text(if (editing) "Üstteki \"Kart\" ile kart ekle" else "Boş sayfa • düzenlemek için uzun bas", color = p.muted, fontSize = 16.sp)
+                Text("Boş sayfa • düzenlemek için uzun bas", color = p.muted, fontSize = 16.sp)
             }
         }
 
@@ -473,18 +520,87 @@ private fun EditBadge(icon: ImageVector, color: Color, modifier: Modifier, onCli
 }
 
 @Composable
-private fun WidgetGallery(onDismiss: () -> Unit, onPick: (WidgetType) -> Unit) {
+private fun WidgetGallery(pageName: String, cols: Int, rows: Int, onDismiss: () -> Unit, onPick: (WidgetType, Pair<Int, Int>) -> Unit) {
     val p = LocalPalette.current
-    Dialog(onDismiss) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f).clip(RoundedCornerShape(24.dp)).background(p.bg).padding(16.dp)) {
-            Text("Kart ekle", color = p.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(10.dp))
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(WidgetType.entries.toList()) { t ->
-                    SettingRow(t.title, "Boyutlar: " + t.sizes.joinToString(", ") { "${it.first}x${it.second}" }, widgetIcon(t), onClick = { onPick(t) }) {
-                        Icon(Icons.Filled.AddCircle, null, tint = p.accent, modifier = Modifier.size(32.dp))
+    val cats = remember { listOf("Tümü") + WidgetType.entries.map { it.category }.distinct() }
+    var cat by remember { mutableStateOf("Tümü") }
+    var sel by remember { mutableStateOf(WidgetType.SPEED) }
+    var size by remember { mutableStateOf(WidgetType.SPEED.sizes.first { it.first <= cols && it.second <= rows }) }
+    val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(p.bg).padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RoundIconButton(Icons.Filled.Close, size = 50.dp) { onDismiss() }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Kart ekle", color = p.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("\"$pageName\" sayfasına", color = p.muted, fontSize = 14.sp)
+                }
+            }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                cats.forEach { c ->
+                    val on = c == cat
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(if (on) p.accent else p.surface2).border(1.dp, if (on) p.accent else p.stroke, RoundedCornerShape(50))
+                        .clickable { cat = c }.padding(horizontal = 16.dp, vertical = 9.dp)) {
+                        Text(c, color = if (on) p.onAccent else p.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
+            }
+            val list: @Composable (Modifier) -> Unit = { m ->
+                androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Adaptive(200.dp), m,
+                    verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(WidgetType.entries.filter { cat == "Tümü" || it.category == cat }.size) { idx ->
+                        val t = WidgetType.entries.filter { cat == "Tümü" || it.category == cat }[idx]
+                        val on = t == sel
+                        Column(Modifier.clip(RoundedCornerShape(20.dp)).background(if (on) p.accent.copy(alpha = 0.14f) else p.surface)
+                            .border(if (on) 2.dp else 1.dp, if (on) p.accent else p.stroke, RoundedCornerShape(20.dp))
+                            .clickable { sel = t; size = t.sizes.firstOrNull { it.first <= cols && it.second <= rows } ?: (1 to 1) }.padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconTile(widgetIcon(t), size = 40.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text(t.title, color = p.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(t.desc, color = p.muted, fontSize = 12.sp, maxLines = 2, minLines = 2)
+                        }
+                    }
+                }
+            }
+            val preview: @Composable (Modifier) -> Unit = { m ->
+                Column(m.clip(RoundedCornerShape(24.dp)).background(p.surface).border(1.dp, p.stroke, RoundedCornerShape(24.dp)).padding(14.dp)) {
+                    Text("ÖNİZLEME", color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Spacer(Modifier.height(8.dp))
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        val cellAspect = if (landscape) 1.15f else 0.95f
+                        val ar = size.first * cellAspect / size.second
+                        val w = minOf(maxWidth.value, maxHeight.value * ar)
+                        Box(Modifier.size(w.dp, (w / ar).dp)) {
+                            key(sel, size) { WidgetContent(sel, size.first, size.second, true, Modifier.fillMaxSize()) }
+                            Box(Modifier.matchParentSize().blockTouches())
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(sel.title, color = p.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("Boyut", color = p.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        sel.sizes.filter { it.first <= cols && it.second <= rows }.forEach { sz ->
+                            val on = sz == size
+                            Box(Modifier.clip(RoundedCornerShape(12.dp)).background(if (on) p.accent else p.surface2).border(1.dp, if (on) p.accent else p.stroke, RoundedCornerShape(12.dp))
+                                .clickable { size = sz }.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                                Text("${sz.first}×${sz.second}", color = if (on) p.onAccent else p.text, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, fontSize = 16.sp)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    BigButton("Sayfaya ekle", Icons.Filled.Add, Modifier.fillMaxWidth()) { onPick(sel, size) }
+                }
+            }
+            if (landscape) Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                list(Modifier.weight(1f).fillMaxHeight())
+                preview(Modifier.width(360.dp).fillMaxHeight())
+            } else Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                preview(Modifier.fillMaxWidth().height(420.dp))
+                list(Modifier.weight(1f).fillMaxWidth())
             }
         }
     }
@@ -527,30 +643,55 @@ fun widgetIcon(t: WidgetType): ImageVector = when (t) {
     WidgetType.LAP_TIMER -> Icons.Filled.Flag
     WidgetType.NAV_ETA -> Icons.Filled.Navigation
     WidgetType.SUN -> Icons.Filled.WbTwilight
+    WidgetType.NOTIFICATIONS -> Icons.Filled.Notifications
 }
 
 @Composable
-private fun PageSettingsDialog(page: DashPage, canDelete: Boolean, onDismiss: () -> Unit, onMove: (Int) -> Unit) {
+private fun PageSettingsDialog(page: DashPage, canDelete: Boolean, onDismiss: () -> Unit, onDuplicate: () -> Unit, onMove: (Int) -> Unit) {
     val p = LocalPalette.current
     var name by remember(page.id) { mutableStateOf(page.name) }
+    var icon by remember(page.id) { mutableStateOf(page.icon) }
+    var confirmDelete by remember { mutableStateOf(false) }
     Dialog(onDismiss) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(p.bg).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Sayfa ayarları", color = p.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(p.bg).border(1.dp, p.stroke, RoundedCornerShape(28.dp))
+            .verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Key3D(Modifier.size(64.dp), face = Brush.verticalGradient(listOf(lerpColor(p.accent, Color.White, 0.12f), p.accent)),
+                    side = lerpColor(p.accent, Color.Black, 0.5f), depth = 4.dp, fill = true, onClick = {}) {
+                    Icon(pageIcon(icon), null, tint = p.onAccent, modifier = Modifier.size(30.dp))
+                }
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text("Sayfa ayarları", color = p.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("${page.widgets.size} kart", color = p.muted, fontSize = 14.sp)
+                }
+            }
             MotoTextField(name, { name = it }, "Sayfa adı")
-            ChoiceRow("Simge", PageIcon.entries.toList(), page.icon, { it.label }) { ic -> Store.updatePage(page.id) { it.copy(icon = ic) } }
+            Text("SİMGE", color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PageIcon.entries.forEach { ic ->
+                    val on = ic == icon
+                    Key3D(Modifier.size(58.dp),
+                        face = if (on) Brush.verticalGradient(listOf(lerpColor(p.accent, Color.White, 0.12f), p.accent)) else Brush.verticalGradient(listOf(p.surface2, p.surface)),
+                        side = if (on) lerpColor(p.accent, Color.Black, 0.5f) else lerpColor(p.surface, Color.Black, 0.55f),
+                        border = if (on) Color.Transparent else p.stroke, depth = 4.dp, fill = true, onClick = { icon = ic }) {
+                        Icon(pageIcon(ic), ic.label, tint = if (on) p.onAccent else p.text, modifier = Modifier.size(26.dp))
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BigButton("Sola", Icons.Filled.ChevronLeft, Modifier.weight(1f), filled = false) { onMove(-1) }
-                BigButton("Sağa", Icons.Filled.ChevronRight, Modifier.weight(1f), filled = false) { onMove(1) }
+                BigButton("Sola", Icons.Filled.ChevronLeft, Modifier.weight(1f), filled = false, height = 52.dp) { onMove(-1) }
+                BigButton("Sağa", Icons.Filled.ChevronRight, Modifier.weight(1f), filled = false, height = 52.dp) { onMove(1) }
             }
-            BigButton("Sayfayı temizle", Icons.Filled.ClearAll, Modifier.fillMaxWidth(), filled = false) {
-                Store.updatePage(page.id) { it.copy(widgets = emptyList()) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton("Kopyala", Icons.Filled.ContentCopy, Modifier.weight(1f), filled = false, height = 52.dp) { onDuplicate() }
+                BigButton("Temizle", Icons.Filled.ClearAll, Modifier.weight(1f), filled = false, height = 52.dp) { Store.updatePage(page.id) { it.copy(widgets = emptyList()) } }
             }
-            if (canDelete) BigButton("Sayfayı sil", Icons.Filled.Delete, Modifier.fillMaxWidth(), color = p.danger) {
-                Store.updateActiveProfile { pr -> pr.copy(pages = pr.pages.filter { it.id != page.id }) }
-                onDismiss()
+            if (canDelete) BigButton(if (confirmDelete) "Emin misin? Tekrar dokun" else "Sayfayı sil", Icons.Filled.Delete, Modifier.fillMaxWidth(), color = p.danger, filled = confirmDelete, height = 52.dp) {
+                if (confirmDelete) { Store.updateActiveProfile { pr -> pr.copy(pages = pr.pages.filter { it.id != page.id }) }; onDismiss() } else confirmDelete = true
             }
             BigButton("Kaydet", Icons.Filled.Check, Modifier.fillMaxWidth()) {
-                Store.updatePage(page.id) { it.copy(name = name.ifBlank { page.name }) }
+                Store.updatePage(page.id) { it.copy(name = name.ifBlank { page.name }, icon = icon) }
                 onDismiss()
             }
         }

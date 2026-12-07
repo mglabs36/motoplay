@@ -25,6 +25,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -93,7 +96,59 @@ fun CardLabel(text: String, icon: ImageVector? = null, modifier: Modifier = Modi
     }
 }
 
-/** Eldivenle basılabilecek büyük buton. */
+/**
+ * 3 boyutlu tuş: altta koyu "yan yüz", üstte parlak yüz. Basınca yüz aşağı iner,
+ * hafif küçülür ve parlar; bırakınca yaylanarak geri çıkar.
+ */
+@Composable
+fun Key3D(
+    modifier: Modifier = Modifier,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(18.dp),
+    face: Brush,
+    side: Color,
+    border: Color = Color.Transparent,
+    depth: Dp = 5.dp,
+    fill: Boolean = false,
+    onClick: () -> Unit,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val press by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 900f), label = "k3d")
+    val h = rememberHaptic()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val depthPx = with(density) { depth.toPx() }
+    val dir = androidx.compose.ui.platform.LocalLayoutDirection.current
+    Box(
+        modifier
+            .clickable(interactionSource = src, indication = null) { h(); onClick() }
+            .drawBehind {
+                val faceSize = Size(size.width, size.height - depthPx)
+                val outline = shape.createOutline(faceSize, dir, this)
+                // gölge + yan yüz
+                translate(0f, depthPx + 2f) { drawOutline(outline, Color.Black.copy(alpha = 0.30f)) }
+                translate(0f, depthPx) { drawOutline(outline, side) }
+                // üst yüz
+                translate(0f, depthPx * 0.8f * press) {
+                    drawOutline(outline, face)
+                    drawOutline(outline, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.20f), Color.Transparent), endY = faceSize.height * 0.5f))
+                    if (press > 0.01f) drawOutline(outline, Color.White.copy(alpha = 0.10f * press))
+                    if (border != Color.Transparent) drawOutline(outline, border, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                }
+            }
+            .padding(bottom = depth),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.then(if (fill) Modifier.fillMaxSize() else Modifier).graphicsLayer { translationY = depthPx * 0.8f * press },
+            contentAlignment = Alignment.Center, content = content,
+        )
+    }
+}
+
+private fun onColor(c: Color) = if (c.red * 0.299f + c.green * 0.587f + c.blue * 0.114f > 0.6f) Color.Black else Color.White
+
+/** Eldivenle basılabilecek büyük 3D buton. */
 @Composable
 fun BigButton(
     text: String,
@@ -106,16 +161,18 @@ fun BigButton(
 ) {
     val p = LocalPalette.current
     val c = color ?: p.accent
-    val content = if (filled) (if (c.red * 0.299f + c.green * 0.587f + c.blue * 0.114f > 0.6f) Color.Black else Color.White) else c
-    val shape = RoundedCornerShape(18.dp)
-    Row(
-        modifier.heightIn(min = height).pressable(onClick = onClick).clip(shape)
-            .then(if (filled) Modifier.background(Brush.verticalGradient(listOf(c, lerpColor(c, Color.Black, 0.18f)))) else Modifier.background(c.copy(alpha = 0.08f)).border(1.5.dp, c.copy(alpha = 0.7f), shape))
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
+    val content = if (filled) onColor(c) else c
+    Key3D(
+        modifier.heightIn(min = height),
+        face = if (filled) Brush.verticalGradient(listOf(lerpColor(c, Color.White, 0.12f), c)) else Brush.verticalGradient(listOf(p.surface2, p.surface)),
+        side = if (filled) lerpColor(c, Color.Black, 0.5f) else lerpColor(p.surface, Color.Black, 0.5f),
+        border = if (filled) Color.Transparent else c.copy(alpha = 0.55f),
+        depth = 5.dp, onClick = onClick,
     ) {
-        if (icon != null) { Icon(icon, null, tint = content, modifier = Modifier.size(24.dp)); if (text.isNotEmpty()) Spacer(Modifier.width(10.dp)) }
-        if (text.isNotEmpty()) Text(text, color = content, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.heightIn(min = height - 5.dp).padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            if (icon != null) { Icon(icon, null, tint = content, modifier = Modifier.size(24.dp)); if (text.isNotEmpty()) Spacer(Modifier.width(10.dp)) }
+            if (text.isNotEmpty()) Text(text, color = content, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -126,15 +183,16 @@ fun lerpColor(a: Color, b: Color, t: Float) = Color(
 @Composable
 fun RoundIconButton(icon: ImageVector, size: Dp = 64.dp, filled: Boolean = false, tint: Color? = null, desc: String? = null, onClick: () -> Unit) {
     val p = LocalPalette.current
-    val bg = if (filled) Brush.verticalGradient(listOf(tint ?: p.accent, lerpColor(tint ?: p.accent, Color.Black, 0.2f)))
-    else Brush.verticalGradient(listOf(p.surface2, p.surface))
-    Box(
-        Modifier.size(size).pressable(onClick = onClick).clip(CircleShape).background(bg)
-            .border(1.dp, if (filled) Color.Transparent else p.stroke, CircleShape),
-        contentAlignment = Alignment.Center
+    val c = tint ?: p.accent
+    val depth = (size.value * 0.07f).coerceIn(3f, 6f).dp
+    Key3D(
+        Modifier.size(size), shape = CircleShape,
+        face = if (filled) Brush.verticalGradient(listOf(lerpColor(c, Color.White, 0.15f), c)) else Brush.verticalGradient(listOf(lerpColor(p.surface2, Color.White, 0.04f), p.surface)),
+        side = if (filled) lerpColor(c, Color.Black, 0.5f) else lerpColor(p.surface, Color.Black, 0.55f),
+        border = if (filled) Color.Transparent else p.stroke,
+        depth = depth, fill = true, onClick = onClick,
     ) {
-        Icon(icon, desc, tint = if (filled) (if ((tint ?: p.accent).red * 0.299f + (tint ?: p.accent).green * 0.587f + (tint ?: p.accent).blue * 0.114f > 0.6f) Color.Black else Color.White) else (tint ?: p.text),
-            modifier = Modifier.size(size * 0.46f))
+        Icon(icon, desc, tint = if (filled) onColor(c) else (tint ?: p.text), modifier = Modifier.size(size * 0.44f))
     }
 }
 

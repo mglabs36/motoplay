@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -98,6 +100,7 @@ fun WidgetContent(type: WidgetType, w: Int, h: Int, editing: Boolean, modifier: 
         WidgetType.LAP_TIMER -> LapCard(h, modifier)
         WidgetType.NAV_ETA -> EtaCard(w, h, modifier)
         WidgetType.SUN -> SunCard(modifier)
+        WidgetType.NOTIFICATIONS -> NotificationsCard(w, h, modifier)
     }
 }
 
@@ -211,6 +214,18 @@ private fun EqualizerBars(playing: Boolean, color: Color, modifier: Modifier) {
 }
 
 @Composable
+fun AppChip(pkg: String?, name: String, color: Color) {
+    val ctx = LocalContext.current
+    val icon = remember(pkg) { pkg?.let { com.motoplay.app.media.NotifHub.icon(ctx, it) } }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) Image(icon.asImageBitmap(), null, Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)))
+        else Icon(Icons.Filled.MusicNote, null, tint = color, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(name.uppercase(), color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
 private fun MusicCard(w: Int, h: Int, modifier: Modifier) {
     val ctx = LocalContext.current
     val np by MediaHub.now.collectAsState()
@@ -218,49 +233,88 @@ private fun MusicCard(w: Int, h: Int, modifier: Modifier) {
     val p = LocalPalette.current
     val actions = LocalActions.current
     val big = h >= 2
-    MotoCard(modifier) {
-        Column(Modifier.fillMaxSize()) {
+    val art = np.art
+    MotoCard(modifier, padding = 0.dp) {
+        // kapaktan türetilen koyu arka plan
+        if (art != null) {
+            Image(art.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().graphicsLayer { alpha = 0.35f; scaleX = 1.4f; scaleY = 1.4f })
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(p.surface.copy(alpha = 0.55f), p.surface.copy(alpha = 0.92f)))))
+        }
+        if (!big) {
+            // Kısa kart (yatay ekranda 2x1 / 4x1): kapak | bilgiler | kontroller tek satırda
+            Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).fillMaxHeight().pressable { actions.open(Screen.Music) }, verticalAlignment = Alignment.CenterVertically) {
+                    BoxWithConstraints(Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
+                        .background(Brush.linearGradient(listOf(p.accent.copy(alpha = 0.6f), p.surface2))), contentAlignment = Alignment.Center) {
+                        if (art != null) Image(art.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        else Icon(Icons.Filled.MusicNote, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.fillMaxSize(0.45f))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            EqualizerBars(np.playing, p.accent, Modifier.size(14.dp, 12.dp))
+                            Spacer(Modifier.width(6.dp))
+                            AppChip(np.pkg, if (np.appName.isNotBlank()) np.appName else "Müzik", p.accent)
+                        }
+                        Text(if (np.hasMedia) np.title else "Müzik çalmıyor", color = p.text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500))
+                        Text(if (np.hasMedia) np.artist.ifBlank { np.album } else if (!access) "Bildirim erişimi ver" else "Uygulama aç",
+                            color = p.muted, fontSize = 14.sp, maxLines = 1, modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2500))
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    RoundIconButton(if (np.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, size = 58.dp, filled = true) { MediaHub.playPause(ctx) }
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        RoundIconButton(Icons.Filled.SkipPrevious, size = 44.dp) { MediaHub.prev(ctx) }
+                        RoundIconButton(Icons.Filled.SkipNext, size = 44.dp) { MediaHub.next(ctx) }
+                    }
+                }
+            }
+            return@MotoCard
+        }
+        Column(Modifier.fillMaxSize().padding(14.dp)) {
             Row(Modifier.fillMaxWidth().weight(1f).pressable { actions.open(Screen.Music) }, verticalAlignment = Alignment.CenterVertically) {
-                val artSize = if (big) 120.dp else 70.dp
-                Box(Modifier.size(artSize).clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(listOf(p.accent.copy(alpha = 0.5f), p.surface2))),
-                    contentAlignment = Alignment.Center) {
-                    val art = np.art
+                val artSize = if (big) 128.dp else 66.dp
+                Box(Modifier.size(artSize).clip(RoundedCornerShape(if (big) 18.dp else 14.dp))
+                    .background(Brush.linearGradient(listOf(p.accent.copy(alpha = 0.6f), p.surface2))), contentAlignment = Alignment.Center) {
                     if (art != null) Image(art.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     else Icon(Icons.Filled.MusicNote, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(artSize * 0.45f))
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        EqualizerBars(np.playing, p.accent, Modifier.size(16.dp, 14.dp))
+                        EqualizerBars(np.playing, p.accent, Modifier.size(14.dp, 12.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text((if (np.appName.isNotBlank()) np.appName else "Müzik").uppercase(), color = p.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, maxLines = 1)
+                        AppChip(np.pkg, if (np.appName.isNotBlank()) np.appName else "Müzik", p.accent)
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(if (np.hasMedia) np.title else "Müzik çalmıyor", color = p.text, fontSize = if (big) 24.sp else 18.sp, fontWeight = FontWeight.Bold,
-                        maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis, lineHeight = if (big) 27.sp else 21.sp)
-                    Text(if (np.hasMedia) np.artist else if (!access) "Tam kontrol için bildirim erişimi ver" else "Bir müzik uygulaması aç",
-                        color = p.muted, fontSize = if (big) 16.sp else 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(if (big) 6.dp else 2.dp))
+                    Text(if (np.hasMedia) np.title else "Müzik çalmıyor", color = p.text, fontSize = if (big) 26.sp else 19.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500))
+                    Text(if (np.hasMedia) np.artist.ifBlank { np.album } else if (!access) "Tam kontrol için bildirim erişimi ver" else "Bir müzik uygulaması aç",
+                        color = p.muted, fontSize = if (big) 17.sp else 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (np.durationMs > 0 && (big || w >= 4)) {
                 val pos by produceState(np.livePosition(), np) { while (true) { value = np.livePosition(); delay(1000) } }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 Canvas(Modifier.fillMaxWidth().height(5.dp)) {
                     drawRoundRect(p.track, cornerRadius = CornerRadius(3f))
                     drawRoundRect(p.accent, size = Size(size.width * (pos.toFloat() / np.durationMs).coerceIn(0f, 1f), size.height), cornerRadius = CornerRadius(3f))
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                Row(Modifier.fillMaxWidth().padding(top = 3.dp)) {
                     Text(Fmt.duration(pos), color = p.muted, fontSize = 11.sp, fontFamily = p.digitFont, modifier = Modifier.weight(1f))
                     Text("-" + Fmt.duration((np.durationMs - pos).coerceAtLeast(0)), color = p.muted, fontSize = 11.sp, fontFamily = p.digitFont)
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                val bs = if (big) 62.dp else 52.dp
-                if (big || w >= 4) RoundIconButton(Icons.AutoMirrored.Filled.VolumeDown, size = bs * 0.78f) { MediaHub.volume(ctx, false) }
+            Row(Modifier.fillMaxWidth().padding(top = if (big) 8.dp else 4.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                val bs = if (big) 60.dp else 48.dp
+                if (big || w >= 4) RoundIconButton(Icons.AutoMirrored.Filled.VolumeDown, size = bs * 0.8f) { MediaHub.volume(ctx, false) }
                 RoundIconButton(Icons.Filled.SkipPrevious, size = bs) { MediaHub.prev(ctx) }
-                RoundIconButton(if (np.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, size = bs * 1.18f, filled = true) { MediaHub.playPause(ctx) }
+                RoundIconButton(if (np.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, size = bs * 1.2f, filled = true) { MediaHub.playPause(ctx) }
                 RoundIconButton(Icons.Filled.SkipNext, size = bs) { MediaHub.next(ctx) }
-                if (big || w >= 4) RoundIconButton(Icons.AutoMirrored.Filled.VolumeUp, size = bs * 0.78f) { MediaHub.volume(ctx, true) }
+                if (big || w >= 4) RoundIconButton(Icons.AutoMirrored.Filled.VolumeUp, size = bs * 0.8f) { MediaHub.volume(ctx, true) }
             }
         }
     }
@@ -277,7 +331,7 @@ private fun MapCard(editing: Boolean, modifier: Modifier) {
             if (!s.lat.isNaN()) {
                 OsmMap(Modifier.fillMaxSize(), s.lat, s.lon, dark = !p.isLight, accent = p.accent, interactive = false, follow = true, zoom = 16.5,
                     heading = if (s.speedKmh > 10) s.bearing else null, markers = listOfNotNull(s.destination), route = route.ifEmpty { null }, fitRoute = false)
-                Box(Modifier.fillMaxSize().clickable(enabled = !editing) { actions.open(Screen.Navigation) })
+                Box(Modifier.fillMaxSize().clickable(enabled = !editing) { actions.open(if (s.destination != null) Screen.Drive else Screen.Navigation) })
             } else {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Filled.Map, null, tint = p.muted, modifier = Modifier.size(48.dp))
@@ -291,9 +345,10 @@ private fun MapCard(editing: Boolean, modifier: Modifier) {
             }
             s.speedLimit?.let { LimitSign(it, Modifier.align(Alignment.BottomEnd).padding(10.dp).size(52.dp)) }
             Column(Modifier.align(Alignment.TopStart).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                s.nav?.let { NavBanner(it) }
                 s.cameraDistanceM?.let { Pill("KAMERA ${it.roundToInt()} m", p.danger, icon = Icons.Filled.CameraAlt, filled = true) }
                 val dest = s.destination
-                if (dest != null && s.destRemainingM != null)
+                if (dest != null && s.destRemainingM != null && s.nav == null)
                     Pill("${dest.name.take(18)} • ${Fmt.km(s.destRemainingM)}" + (s.destEtaMs?.let { " • " + Fmt.time(it) } ?: ""), p.accent, icon = Icons.Filled.Flag, filled = true)
             }
         }
@@ -325,24 +380,50 @@ fun weatherIcon(code: Int): ImageVector = when {
 private fun WeatherCard(w: Int, modifier: Modifier) {
     val s = ride()
     val p = LocalPalette.current
+    val actions = LocalActions.current
     val wt = s.weather
-    MotoCard(modifier) {
+    MotoCard(modifier, onClick = { actions.open(Screen.Weather) }) {
         Column(Modifier.fillMaxSize()) {
-            CardLabel("Hava", Icons.Filled.Thermostat)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CardLabel("Hava", Icons.Filled.Thermostat, Modifier.weight(1f))
+                if (wt != null && w >= 2) Pill(wt.rideText, when { wt.rideScore >= 75 -> p.good; wt.rideScore >= 50 -> p.warn; else -> p.danger })
+            }
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 if (wt == null) Text("Yükleniyor…", color = p.muted, fontSize = 13.sp)
-                else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                else if (w >= 2) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(weatherIcon(wt.code), null, tint = p.accent, modifier = Modifier.size(52.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("${wt.tempC.roundToInt()}°", color = p.text, fontSize = 48.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, lineHeight = 48.sp)
+                        Text(OsmApi.weatherText(wt.code), color = p.muted, fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.width(18.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        WxLine(Icons.Filled.Thermostat, "Hissedilen ${wt.feelsC.roundToInt()}°")
+                        WxLine(Icons.Filled.Air, "${wt.windKmh.roundToInt()} km/sa" + if (wt.gustKmh > wt.windKmh + 8) " (ani ${wt.gustKmh.roundToInt()})" else "")
+                        WxLine(Icons.Filled.Opacity, "Yağış %${wt.rainProb} • Nem %${wt.humidity}")
+                    }
+                } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(weatherIcon(wt.code), null, tint = p.accent, modifier = Modifier.size(if (w >= 2) 46.dp else 32.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("${wt.tempC.roundToInt()}°", color = p.text, fontSize = if (w >= 2) 50.sp else 40.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
+                        Icon(weatherIcon(wt.code), null, tint = p.accent, modifier = Modifier.size(32.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("${wt.tempC.roundToInt()}°", color = p.text, fontSize = 40.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
                     }
                     Text(OsmApi.weatherText(wt.code), color = p.muted, fontSize = 13.sp)
-                    if (wt.rainProb >= 40) Pill("Yağmur %${wt.rainProb}", p.warn, icon = Icons.Filled.Opacity)
-                    else if (w >= 2) Text("Rüzgar ${wt.windKmh.roundToInt()} km/sa", color = p.muted, fontSize = 12.sp)
+                    Text("Hissedilen ${wt.feelsC.roundToInt()}° • %${wt.rainProb}", color = p.muted, fontSize = 11.sp)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun WxLine(icon: ImageVector, text: String) {
+    val p = LocalPalette.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = p.muted, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(text, color = p.text, fontSize = 13.sp, maxLines = 1)
     }
 }
 
@@ -814,7 +895,22 @@ private fun EtaCard(w: Int, h: Int, modifier: Modifier) {
     val p = LocalPalette.current
     val actions = LocalActions.current
     val dest = s.destination
-    MotoCard(modifier, onClick = { if (dest == null) actions.open(Screen.Navigation) else Nav.navigate(ctx, dest.lat, dest.lon) }) {
+    val g = s.nav
+    if (dest != null && g != null) {
+        MotoCard(modifier, onClick = { actions.open(Screen.Drive) }) {
+            Column(Modifier.fillMaxSize()) {
+                NavBanner(g, Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+                    val rem = s.destRemainingM
+                    BigNumber(rem?.let { com.motoplay.app.ride.NavText.distText(it).substringBefore(' ') } ?: "--", rem?.let { com.motoplay.app.ride.NavText.distText(it).substringAfter(' ') + " kaldı" } ?: "", p.text, 30.sp)
+                    BigNumber(s.destEtaMs?.let { Fmt.time(it) } ?: "--:--", "varış", p.accent, 30.sp)
+                    if (w >= 4 || h >= 2) BigNumber(s.destEtaMs?.let { "${((it - System.currentTimeMillis()) / 60000).coerceAtLeast(0)}" } ?: "--", "dakika", p.text, 30.sp)
+                }
+            }
+        }
+        return
+    }
+    MotoCard(modifier, onClick = { if (dest == null) actions.open(Screen.Navigation) else actions.open(Screen.Drive) }) {
         Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CardLabel("Rota", Icons.Filled.Navigation, Modifier.weight(1f))
@@ -839,6 +935,43 @@ private fun EtaCard(w: Int, h: Int, modifier: Modifier) {
                     if (w >= 4 || h >= 2) BigNumber(s.destEtaMs?.let { "${((it - System.currentTimeMillis()) / 60000).coerceAtLeast(0)}" } ?: "--", "dakika", p.text, 36.sp)
                 }
                 if (s.routeLoading) Text("Rota hesaplanıyor…", color = p.muted, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationsCard(w: Int, h: Int, modifier: Modifier) {
+    val ctx = LocalContext.current
+    val list by com.motoplay.app.media.NotifHub.list.collectAsState()
+    val access by MediaHub.access.collectAsState()
+    val p = LocalPalette.current
+    val actions = LocalActions.current
+    MotoCard(modifier, onClick = { actions.open(Screen.Notifications) }) {
+        Column(Modifier.fillMaxSize()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CardLabel("Bildirimler", Icons.Filled.Notifications, Modifier.weight(1f))
+                if (list.isNotEmpty()) Pill("${list.size}", p.accent, filled = true)
+            }
+            Spacer(Modifier.height(6.dp))
+            if (list.isEmpty()) {
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Text(if (!access) "Bildirim erişimi gerekli" else "Yeni bildirim yok", color = p.muted, fontSize = 14.sp)
+                }
+            } else {
+                val n = if (h >= 2) 4 else 2
+                list.take(n).forEach { item ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).pressable { com.motoplay.app.media.NotifHub.open(ctx, item) }, verticalAlignment = Alignment.CenterVertically) {
+                        val ic = remember(item.pkg) { com.motoplay.app.media.NotifHub.icon(ctx, item.pkg) }
+                        if (ic != null) Image(ic.asImageBitmap(), null, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(item.title.ifBlank { item.appName }, color = p.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(item.text, color = p.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(Fmt.time(item.time), color = p.muted, fontSize = 11.sp)
+                    }
+                }
             }
         }
     }

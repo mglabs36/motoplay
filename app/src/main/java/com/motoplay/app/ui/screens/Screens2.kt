@@ -75,9 +75,37 @@ fun readPickedContact(ctx: Context, uri: Uri): Contact? = runCatching {
     }
 }.getOrNull()
 
-fun copyToFiles(ctx: Context, uri: Uri, name: String): String? = runCatching {
-    val f = File(ctx.filesDir, name)
-    ctx.contentResolver.openInputStream(uri)?.use { inp -> f.outputStream().use { inp.copyTo(it) } }
+fun copyToFiles(ctx: Context, uri: Uri, name: String): String? = copyImage(ctx, uri, name)
+
+/**
+ * Seçilen fotoğrafı EXIF yönüne göre düzeltip (ters/yan görünmesin) küçülterek JPEG olarak kaydeder.
+ */
+fun copyImage(ctx: Context, uri: Uri, name: String, maxSide: Int = 1600): String? = runCatching {
+    val cr = ctx.contentResolver
+    val orientation = cr.openInputStream(uri)?.use { androidx.exifinterface.media.ExifInterface(it).getAttributeInt(
+        androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL) }
+        ?: androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    cr.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
+    val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+    val bmp = cr.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) } ?: return null
+    val m = android.graphics.Matrix()
+    when (orientation) {
+        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
+        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
+        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
+        androidx.exifinterface.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.postScale(-1f, 1f)
+        androidx.exifinterface.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.postScale(1f, -1f)
+        androidx.exifinterface.media.ExifInterface.ORIENTATION_TRANSPOSE -> { m.postRotate(90f); m.postScale(-1f, 1f) }
+        androidx.exifinterface.media.ExifInterface.ORIENTATION_TRANSVERSE -> { m.postRotate(270f); m.postScale(-1f, 1f) }
+    }
+    var scale = maxSide.toFloat() / maxOf(bmp.width, bmp.height)
+    if (scale < 1f) m.postScale(scale, scale)
+    val out = if (m.isIdentity) bmp else android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+    val f = File(ctx.filesDir, name.substringBeforeLast('.') + ".jpg")
+    f.outputStream().use { out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
     f.absolutePath
 }.getOrNull()
 
@@ -503,7 +531,8 @@ fun SettingsScreen() {
             SettingRow("Yatış açısını sıfırla", "Şu anki duruşu 0° kabul et", Icons.Filled.CenterFocusStrong, onClick = { RideRepo.send(RideRepo.Command.CalibrateLean); ctx.toast("Sıfırlandı") })
             SwitchRow("Yönü ters çevir", "Sola yatınca SAĞ gösteriyorsa aç", st.leanInvert, Icons.Filled.SwapHoriz) { v -> Store.updateSettings { it.copy(leanInvert = v) } }
         }
-        SettingsGroup("Ekran") {
+        SettingsGroup("Ekran", footer = "Yön kilidi açıkken telefonu yana çevirdiğinde ekran yatayda kilitlenir; üst çubuktaki kilide dokunarak açarsın.") {
+            SwitchRow("Yatayda otomatik kilitle", "Yana çevirince yatay konumda kalsın", st.autoLandscapeLock, Icons.Filled.ScreenLockRotation) { v -> Store.updateSettings { it.copy(autoLandscapeLock = v) } }
             SwitchRow("Ekranı açık tut", null, st.keepScreenOn, Icons.Filled.LightMode) { v -> Store.updateSettings { it.copy(keepScreenOn = v) } }
             SwitchRow("Güneş modu", "Parlaklığı en yükseğe çıkarır", st.sunMode, Icons.Filled.WbSunny) { v -> Store.updateSettings { it.copy(sunMode = v) } }
             SwitchRow("Dokunsal titreşim", "Düğmelere basınca hafif titreşim", st.haptics, Icons.Filled.Vibration) { v -> Store.updateSettings { it.copy(haptics = v) } }
@@ -533,6 +562,7 @@ fun SettingsScreen() {
             }
         }
         SettingsGroup("Diğer") {
+            SettingRow("Bildirimler", "${st.notifApps.size} uygulama seçili", Icons.Filled.Notifications, onClick = { a.open(Screen.NotifApps) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
             SettingRow("Kişiler ve otomatik yanıt", null, Icons.Filled.Contacts, onClick = { a.open(Screen.Contacts) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
             SettingRow("Acil durum", null, Icons.Filled.Warning, iconColor = p.danger, onClick = { a.open(Screen.Emergency) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
             SettingRow("Yedekleme ve geri yükleme", null, Icons.Filled.Backup, onClick = { a.open(Screen.Backup) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
@@ -542,56 +572,7 @@ fun SettingsScreen() {
                 RideService.stop(ctx); (ctx as? Activity)?.finishAffinity()
             })
         }
-    }
-}
-
-// ------------------------------------------------------------------ Motorum
-@Composable
-fun BikeScreen() {
-    val a = LocalActions.current
-    val ctx = LocalContext.current
-    val p = LocalPalette.current
-    val st by Store.settings.collectAsState()
-    val trips by Store.trips.collectAsState()
-    var name by remember { mutableStateOf(st.bikeName) }
-    var model by remember { mutableStateOf(st.bikeModel) }
-    var year by remember { mutableStateOf(st.bikeYear) }
-    var tank by remember { mutableStateOf(st.tankLiters.toString()) }
-    var odo by remember { mutableStateOf("%.0f".format(Store.odometerKm())) }
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        uri?.let { copyToFiles(ctx, it, "bike_${System.currentTimeMillis()}.img") }?.let { path ->
-            st.bikePhotoPath?.let { File(it).delete() }
-            Store.updateSettings { it.copy(bikePhotoPath = path) }
-        }
-    }
-    val photo = remember(st.bikePhotoPath) { st.bikePhotoPath?.let { runCatching { android.graphics.BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() } }
-    ScreenScaffold("Motorum", onBack = a.back) {
-        Box(Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(22.dp)).background(p.surface)
-            .clickable { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, contentAlignment = Alignment.Center) {
-            if (photo != null) Image(photo, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Filled.AddAPhoto, null, tint = p.accent, modifier = Modifier.size(48.dp))
-                Text("Motorunun fotoğrafını ekle", color = p.muted)
-            }
-        }
-        MotoTextField(name, { name = it }, "Ad (ör. Kara Şimşek)")
-        MotoTextField(model, { model = it }, "Marka / model (ör. Yamaha MT-07)")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MotoTextField(year, { year = it }, "Model yılı", Modifier.weight(1f), number = true)
-            MotoTextField(tank, { tank = it }, "Depo (litre)", Modifier.weight(1f), number = true)
-        }
-        MotoTextField(odo, { odo = it }, "Güncel kilometre", number = true)
-        BigButton("Kaydet", Icons.Filled.Check, Modifier.fillMaxWidth()) {
-            Store.updateSettings { it.copy(bikeName = name.ifBlank { "Motorum" }, bikeModel = model, bikeYear = year, tankLiters = tank.replace(',', '.').toFloatOrNull() ?: it.tankLiters) }
-            odo.replace(',', '.').toDoubleOrNull()?.let { if (kotlin.math.abs(it - Store.odometerKm()) > 0.5) Store.setOdometer(it) }
-            ctx.toast("Kaydedildi")
-        }
-        SectionTitle("İSTATİSTİK")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatTile("MotoPlay ile", "%.0f".format(st.totalTrackedM / 1000), Modifier.weight(1f), "km")
-            StatTile("Sürüş", trips.size.toString(), Modifier.weight(1f))
-            StatTile("Sayaç", "%.0f".format(Store.odometerKm()), Modifier.weight(1f), "km")
-        }
+        Text("MotoPlay • MGLabs by Mahsun", color = p.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
     }
 }
 
@@ -653,19 +634,3 @@ fun PermissionsScreen(onboarding: Boolean, onDone: () -> Unit) {
     }
 }
 
-// ------------------------------------------------------------------ Hakkında
-@Composable
-fun AboutScreen() {
-    val a = LocalActions.current
-    val ctx = LocalContext.current
-    val p = LocalPalette.current
-    val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
-    ScreenScaffold("Hakkında", onBack = a.back) {
-        Image(painterResource(R.drawable.motoplay_logo), null, modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(28.dp)))
-        Text("MotoPlay $version", color = p.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-        Text("Motosikletler için CarPlay tarzı sürüş paneli.", color = p.muted, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-        Text("Harita © OpenStreetMap katkıcıları • Hava durumu: Open-Meteo", color = p.muted, fontSize = 12.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-        Text("Uyarı: Sürüş sırasında ekranla etkileşimi en aza indir. Hız sınırı, kamera ve düşme algılama yardımcı özelliklerdir; doğrulukları garanti edilmez.",
-            color = p.muted, fontSize = 12.sp, textAlign = TextAlign.Center)
-    }
-}
