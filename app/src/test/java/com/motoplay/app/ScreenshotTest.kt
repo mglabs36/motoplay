@@ -201,10 +201,14 @@ class ScreenshotTest {
     @Config(qualifiers = "w412dp-h892dp-port-xhdpi")
     @Test fun s28_navigasyon_dikey() = show("37_navigasyon_surus_dikey") { DriveScreen() }
 
-    @Test fun s29_kart_galerisi() = show("38_duzenleme_bos_hucre") {
-        val ps = androidx.compose.foundation.pager.rememberPagerState { Store.activeProfile.pages.size }
-        LaunchedEffect(Unit) { ps.scrollToPage(Store.activeProfile.pages.size - 1) }
-        DashboardScreen(ps, true) {}
+    @Test fun s29_bos_hucre() {
+        val pr = Store.activeProfile
+        Store.updateActiveProfile { it.copy(pages = listOf(it.pages.first().copy(widgets = it.pages.first().widgets.take(2))) + it.pages.drop(1)) }
+        show("38_duzenleme_bos_hucre") {
+            val ps = androidx.compose.foundation.pager.rememberPagerState { Store.activeProfile.pages.size }
+            DashboardScreen(ps, true) {}
+        }
+        Store.updateActiveProfile { pr }
     }
 
     @Test fun p09_bildirim_banner() {

@@ -240,6 +240,40 @@ private fun MusicCard(w: Int, h: Int, modifier: Modifier) {
             Image(art.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().graphicsLayer { alpha = 0.35f; scaleX = 1.4f; scaleY = 1.4f })
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(p.surface.copy(alpha = 0.55f), p.surface.copy(alpha = 0.92f)))))
         }
+        if (!big) {
+            // Kısa kart (yatay ekranda 2x1 / 4x1): kapak | bilgiler | kontroller tek satırda
+            Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).fillMaxHeight().pressable { actions.open(Screen.Music) }, verticalAlignment = Alignment.CenterVertically) {
+                    BoxWithConstraints(Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
+                        .background(Brush.linearGradient(listOf(p.accent.copy(alpha = 0.6f), p.surface2))), contentAlignment = Alignment.Center) {
+                        if (art != null) Image(art.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        else Icon(Icons.Filled.MusicNote, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.fillMaxSize(0.45f))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            EqualizerBars(np.playing, p.accent, Modifier.size(14.dp, 12.dp))
+                            Spacer(Modifier.width(6.dp))
+                            AppChip(np.pkg, if (np.appName.isNotBlank()) np.appName else "Müzik", p.accent)
+                        }
+                        Text(if (np.hasMedia) np.title else "Müzik çalmıyor", color = p.text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500))
+                        Text(if (np.hasMedia) np.artist.ifBlank { np.album } else if (!access) "Bildirim erişimi ver" else "Uygulama aç",
+                            color = p.muted, fontSize = 14.sp, maxLines = 1, modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2500))
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    RoundIconButton(if (np.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, size = 58.dp, filled = true) { MediaHub.playPause(ctx) }
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        RoundIconButton(Icons.Filled.SkipPrevious, size = 44.dp) { MediaHub.prev(ctx) }
+                        RoundIconButton(Icons.Filled.SkipNext, size = 44.dp) { MediaHub.next(ctx) }
+                    }
+                }
+            }
+            return@MotoCard
+        }
         Column(Modifier.fillMaxSize().padding(14.dp)) {
             Row(Modifier.fillMaxWidth().weight(1f).pressable { actions.open(Screen.Music) }, verticalAlignment = Alignment.CenterVertically) {
                 val artSize = if (big) 128.dp else 66.dp

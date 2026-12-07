@@ -118,8 +118,8 @@ fun DriveScreen() {
             }
         }
         // Sağ: hız ve sınır
-        Column(Modifier.align(if (landscape) Alignment.CenterEnd else Alignment.CenterEnd).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.align(if (landscape) Alignment.TopEnd else Alignment.CenterEnd).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(if (landscape) 6.dp else 10.dp)) {
             Box(Modifier.size(92.dp).clip(CircleShape).background(p.surface.copy(alpha = 0.95f)).border(3.dp, if (s.overLimit) p.danger else p.stroke, CircleShape),
                 contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
