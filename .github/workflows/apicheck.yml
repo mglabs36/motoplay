@@ -1,0 +1,22 @@
+name: Servis kontrolü
+on:
+  push:
+    branches: ["v3"]
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Servisleri dene
+        run: |
+          UA="MotoPlay/2.0 (Android; github.com/mglabs36/motoplay)"
+          Q='[out:json][timeout:25];(node(around:3000,41.0438,29.0094)[amenity=fuel];way(around:3000,41.0438,29.0094)[amenity=fuel];);out center 5;'
+          for H in https://overpass-api.de/api/interpreter https://overpass.private.coffee/api/interpreter https://maps.mail.ru/osm/tools/overpass/api/interpreter https://overpass.kumi.systems/api/interpreter; do
+            echo "== GET $H"; curl -s -o /tmp/o.txt -w "%{http_code} %{time_total}s\n" -A "$UA" -G --data-urlencode "data=$Q" "$H"; head -c 300 /tmp/o.txt; echo
+            echo "== POST $H"; curl -s -o /tmp/o.txt -w "%{http_code} %{time_total}s\n" -A "$UA" --data-urlencode "data=$Q" "$H"; head -c 300 /tmp/o.txt; echo
+            echo "== GET no UA $H"; curl -s -o /tmp/o.txt -w "%{http_code}\n" -A "Dalvik/2.1.0 (Linux; U; Android 13)" -G --data-urlencode "data=$Q" "$H"; head -c 200 /tmp/o.txt; echo
+          done
+          echo "== photon"; curl -s -w "\n%{http_code}\n" -A "$UA" "https://photon.komoot.io/api/?q=fuel&lat=41.0438&lon=29.0094&limit=3&osm_tag=amenity:fuel" | head -c 600; echo
+          echo "== nominatim"; curl -s -w "\n%{http_code}\n" -A "$UA" "https://nominatim.openstreetmap.org/search?format=json&limit=3&q=benzinlik&viewbox=28.9,41.1,29.1,40.9&bounded=1" | head -c 600; echo
+          echo "== osrm"; curl -s -w "\n%{http_code}\n" -A "$UA" "https://router.project-osrm.org/route/v1/driving/29.0094,41.0438;29.03,41.25?overview=false&steps=true" | head -c 800; echo
+          echo "== openmeteo"; curl -s -w "\n%{http_code}\n" "https://api.open-meteo.com/v1/forecast?latitude=41.04&longitude=29.0&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,surface_pressure,uv_index,is_day&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m,visibility&forecast_hours=3&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,sunrise,sunset,uv_index_max&forecast_days=2&timezone=auto" | head -c 1500; echo
