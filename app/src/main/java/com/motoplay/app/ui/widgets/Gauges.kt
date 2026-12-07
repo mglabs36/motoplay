@@ -161,13 +161,9 @@ private fun AnalogGauge(speed: Float, max: Int, limit: Int?, modifier: Modifier,
 private fun DigitalGauge(speed: Float, max: Int, limit: Int?, modifier: Modifier, compact: Boolean, maxSpeed: Float) {
     val p = LocalPalette.current
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val numSize = min(maxWidth.value * 0.36f, maxHeight.value * 0.5f).sp
+        val numSize = min(maxWidth.value * 0.32f, maxHeight.value * (if (compact) 0.5f else 0.42f)).sp
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(contentAlignment = Alignment.CenterEnd) {
-                // segment ekran hissi için silik "888"
-                Text("888", color = p.track.copy(alpha = 0.55f), fontSize = numSize, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, lineHeight = numSize)
-                Text(speed.roundToInt().toString(), color = speedColor(speed, limit), fontSize = numSize, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, lineHeight = numSize)
-            }
+            Text(speed.roundToInt().toString(), color = speedColor(speed, limit), fontSize = numSize, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, lineHeight = numSize)
             Text(SPEED_UNIT.uppercase(), color = p.muted, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             if (!compact) {
                 Spacer(Modifier.height(10.dp))
@@ -206,9 +202,9 @@ fun SegmentBar(frac: Float, marker: Float?, modifier: Modifier, n: Int) {
 private fun BarGauge(speed: Float, max: Int, limit: Int?, modifier: Modifier, compact: Boolean) {
     val p = LocalPalette.current
     BoxWithConstraints(modifier) {
-        val numSize = min(maxWidth.value * 0.34f, maxHeight.value * 0.5f).sp
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-            Row(verticalAlignment = Alignment.Bottom) {
+        val numSize = min(maxWidth.value * 0.3f, maxHeight.value * 0.42f).sp
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
+            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                 Text(speed.roundToInt().toString(), color = speedColor(speed, limit), fontSize = numSize, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, lineHeight = numSize)
                 Text(" " + SPEED_UNIT.uppercase(), color = p.muted, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
             }

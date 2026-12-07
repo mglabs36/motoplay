@@ -134,7 +134,10 @@ private fun SpeedCard(small: Boolean, modifier: Modifier) {
     val st by Store.settings.collectAsState()
     val p = LocalPalette.current
     MotoCard(modifier, highlight = if (s.overLimit) p.danger else null) {
-        SpeedGauge(s.speedKmh, st.gaugeMax, LocalGauge.current, s.speedLimit, Modifier.fillMaxSize(), compact = small, maxSpeed = if (s.recording) s.maxSpeed else 0f)
+        val style = LocalGauge.current
+        SpeedGauge(s.speedKmh, st.gaugeMax, style, s.speedLimit,
+            Modifier.fillMaxSize().padding(top = if (!small && style != com.motoplay.app.data.GaugeStyle.ANALOG) 50.dp else 0.dp),
+            compact = small, maxSpeed = if (s.recording) s.maxSpeed else 0f)
         if (!small) {
             Pill(if (s.hasFix) "GPS" else "GPS ARANIYOR", if (s.hasFix) p.good else p.warn, Modifier.align(Alignment.TopStart), Icons.Filled.GpsFixed)
             s.speedLimit?.let { LimitSign(it, Modifier.align(Alignment.TopEnd).size(50.dp)) }
@@ -670,7 +673,7 @@ private fun TripMeterCard(w: Int, modifier: Modifier) {
     val b = (total - st.tripBResetM).coerceAtLeast(0.0) / 1000
     MotoCard(modifier) {
         Column(Modifier.fillMaxSize()) {
-            CardLabel("Trip", Icons.Filled.Straighten)
+            CardLabel("Mesafe sayacı", Icons.Filled.Straighten)
             Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
                 TripCol("A", a, small = w < 2, onReset = { Store.resetTrip(true, live) })
                 if (w >= 2) {
