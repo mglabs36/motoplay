@@ -71,6 +71,9 @@ object MediaHub {
         override fun onSessionDestroyed() { controller = null; refresh() }
     }
 
+    /** Ekran görüntüsü testleri için örnek veri. */
+    fun preview(np: NowPlaying) { _now.value = np; _access.value = true }
+
     fun hasAccess(ctx: Context): Boolean {
         val flat = Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners") ?: return false
         return flat.contains(ctx.packageName)

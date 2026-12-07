@@ -80,7 +80,7 @@ object PhoneHub {
     @SuppressLint("MissingPermission")
     fun answer(ctx: Context) {
         runCatching {
-            if (ctx.has(Manifest.permission.ANSWER_PHONE_CALLS)) {
+            if (Build.VERSION.SDK_INT >= 26 && ctx.has(Manifest.permission.ANSWER_PHONE_CALLS)) {
                 ctx.getSystemService(TelecomManager::class.java).acceptRingingCall()
             }
         }

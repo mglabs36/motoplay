@@ -70,6 +70,7 @@ class RideService : Service(), SensorEventListener, LocationListener {
         fun stop(ctx: Context) { ctx.stopService(Intent(ctx, RideService::class.java)) }
 
         fun createChannels(ctx: Context) {
+            if (Build.VERSION.SDK_INT < 26) return
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(NotificationChannel(CH_RIDE, "Sürüş", NotificationManager.IMPORTANCE_LOW))
             nm.createNotificationChannel(NotificationChannel(CH_ALERT, "Acil uyarılar", NotificationManager.IMPORTANCE_HIGH))
@@ -576,7 +577,9 @@ class RideService : Service(), SensorEventListener, LocationListener {
     private fun vibrate() {
         runCatching {
             val v = getSystemService(Vibrator::class.java)
-            v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 200, 400), -1))
+            val pattern = longArrayOf(0, 400, 200, 400)
+            if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createWaveform(pattern, -1))
+            else v.vibrate(pattern, -1)
         }
     }
 
