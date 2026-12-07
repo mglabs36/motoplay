@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.foundation.shape.CircleShape
@@ -85,11 +86,15 @@ fun DriveScreen() {
     LaunchedEffect(dest) { if (dest == null) { delay(1500); if (RideRepo.state.value.destination == null) a.back() } }
 
     Box(Modifier.fillMaxSize().background(p.bg)) {
-        if (!s.lat.isNaN()) key(overview, route?.size ?: 0) {
-            OsmMap(Modifier.fillMaxSize(), s.lat, s.lon, dark = !p.isLight, accent = p.accent, interactive = true,
-                follow = !overview, zoom = if (overview) 13.0 else 17.5, heading = if (!overview && s.speedKmh > 6) s.bearing else null,
-                markers = listOfNotNull(dest), route = route, fitRoute = overview)
-        } else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Konum bekleniyor…", color = p.muted) }
+        val ms = com.motoplay.app.ui.map.rememberMapState()
+        LaunchedEffect(Unit) { ms.headingUp = true }
+        LaunchedEffect(overview) { if (overview && s.route.isNotEmpty()) ms.fit(s.route) else if (!overview) ms.recenter() }
+        LaunchedEffect(ms.follow) { if (ms.follow) overview = false }
+        OsmMap(Modifier.fillMaxSize(), s.lat, s.lon, dark = !p.isLight, accent = p.accent, interactive = true, state = ms, zoom = 17.5,
+            bearing = s.bearing, moving = s.speedKmh > 4, accuracyM = s.accuracy,
+            pins = listOfNotNull(dest?.let { com.motoplay.app.ui.map.MapPin(it, com.motoplay.app.ui.map.PinKind.DEST) }), route = route)
+        com.motoplay.app.ui.map.MapCredit(Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 100.dp))
+        if (s.lat.isNaN()) Box(Modifier.align(Alignment.Center).clip(RoundedCornerShape(16.dp)).background(p.surface).padding(16.dp)) { Text("Konum bekleniyor…", color = p.text) }
 
         // Üst: manevra
         Column(Modifier.align(Alignment.TopStart).padding(14.dp).widthIn(max = if (landscape) 460.dp else 600.dp)) {
@@ -129,7 +134,8 @@ fun DriveScreen() {
             }
             s.speedLimit?.let { LimitSign(it, Modifier.size(64.dp)) }
             RoundIconButton(if (s.navVoice) Icons.AutoMirrored.Filled.VolumeUp else Icons.Filled.VolumeOff, size = 58.dp, desc = "Ses") { RideRepo.send(RideRepo.Command.ToggleNavVoice) }
-            RoundIconButton(if (overview) Icons.Filled.MyLocation else Icons.Filled.ZoomOutMap, size = 58.dp, desc = "Genel bakış") { overview = !overview }
+            RoundIconButton(if (overview || !ms.follow) Icons.Filled.MyLocation else Icons.Filled.ZoomOutMap, size = 58.dp, desc = "Genel bakış",
+                filled = overview || !ms.follow) { if (overview || !ms.follow) { overview = false; ms.recenter() } else overview = true }
         }
         // Alt bar
         Row(
@@ -394,16 +400,85 @@ fun MusicScreen() {
     val p = LocalPalette.current
     val np by MediaHub.now.collectAsState()
     val access by MediaHub.access.collectAsState()
+    val st by Store.settings.collectAsState()
     val pos by produceState(np.livePosition(), np) { while (true) { value = np.livePosition(); delay(500) } }
     val apps = remember { MusicApps.list(ctx) }
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
     var vol by remember { mutableFloatStateOf(MediaHub.volumeLevel(ctx)) }
+    val source = st.musicApp ?: np.pkg
+    val art = np.art
+
+    val cover: @Composable (Modifier) -> Unit = { m ->
+        Box(m.aspectRatio(1f).clip(RoundedCornerShape(28.dp)).background(Brush.linearGradient(listOf(p.accent.copy(alpha = 0.7f), p.surface2)))
+            .border(1.dp, p.stroke, RoundedCornerShape(28.dp)), contentAlignment = Alignment.Center) {
+            if (art != null) Image(art.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            else {
+                val ic = remember(np.pkg) { np.pkg?.let { NotifHub.icon(ctx, it) } }
+                if (ic != null) Image(ic.asImageBitmap(), null, Modifier.fillMaxSize(0.38f).clip(RoundedCornerShape(22.dp)))
+                else Icon(Icons.Filled.MusicNote, null, tint = Color.White, modifier = Modifier.fillMaxSize(0.4f))
+            }
+        }
+    }
+    val info: @Composable (Boolean) -> Unit = { center ->
+        Text(if (np.hasMedia) np.title else "Müzik çalmıyor", color = p.text, fontSize = if (landscape) 28.sp else 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+            textAlign = if (center) TextAlign.Center else TextAlign.Start,
+            modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2000))
+        Text(listOf(np.artist, np.album).filter { it.isNotBlank() }.joinToString(" • ").ifBlank {
+            if (!access) "Şarkı bilgisi için bildirim erişimi ver" else if (apps.isEmpty()) "Müzik uygulaması bulunamadı" else "Aşağıdan müzik kaynağını seç ve çal"
+        }, color = p.muted, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = if (center) TextAlign.Center else TextAlign.Start,
+            modifier = Modifier.fillMaxWidth())
+    }
+    val progress: @Composable () -> Unit = {
+        if (np.durationMs > 0) {
+            Slider(value = (pos.toFloat() / np.durationMs).coerceIn(0f, 1f), onValueChange = { MediaHub.seekTo((it * np.durationMs).toLong()) },
+                colors = SliderDefaults.colors(thumbColor = p.accent, activeTrackColor = p.accent, inactiveTrackColor = p.track))
+            Row(Modifier.fillMaxWidth()) {
+                Text(Fmt.duration(pos), color = p.muted, fontFamily = p.digitFont, modifier = Modifier.weight(1f))
+                Text("-" + Fmt.duration((np.durationMs - pos).coerceAtLeast(0)), color = p.muted, fontFamily = p.digitFont)
+            }
+        }
+    }
+    val controls: @Composable (Boolean) -> Unit = { withVol ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            if (withVol) RoundIconButton(Icons.AutoMirrored.Filled.VolumeDown, size = 52.dp) { MediaHub.volume(ctx, false); vol = MediaHub.volumeLevel(ctx) }
+            RoundIconButton(Icons.Filled.SkipPrevious, size = if (landscape) 64.dp else 76.dp) { MediaHub.prev(ctx) }
+            RoundIconButton(if (np.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, size = if (landscape) 82.dp else 100.dp, filled = true) {
+                if (np.hasMedia) MediaHub.playPause(ctx) else source?.let { MusicApps.play(ctx, it) } ?: MediaHub.playPause(ctx)
+            }
+            RoundIconButton(Icons.Filled.SkipNext, size = if (landscape) 64.dp else 76.dp) { MediaHub.next(ctx) }
+            if (withVol) RoundIconButton(Icons.AutoMirrored.Filled.VolumeUp, size = 52.dp) { MediaHub.volume(ctx, true); vol = MediaHub.volumeLevel(ctx) }
+        }
+    }
+    val sources: @Composable () -> Unit = {
+        if (apps.isNotEmpty()) Column {
+            Text("MÜZİK KAYNAĞI • dokun: çal • basılı tut: uygulamayı aç", color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp,
+                modifier = Modifier.padding(start = 20.dp, bottom = 6.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                apps.forEach { app ->
+                    val sel = app.pkg == source
+                    Column(Modifier.width(76.dp).clip(RoundedCornerShape(16.dp)).combinedClickable(
+                        onClick = { MusicApps.play(ctx, app.pkg); ctx.toast("${app.name} çalınıyor") },
+                        onLongClick = { Nav.openApp(ctx, app.pkg) },
+                    ).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(if (landscape) 54.dp else 62.dp).clip(RoundedCornerShape(18.dp)).background(if (sel) p.accent.copy(alpha = 0.18f) else p.surface2)
+                            .border(if (sel) 3.dp else 1.dp, if (sel) p.accent else p.stroke, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+                            if (app.icon != null) Image(app.icon.asImageBitmap(), app.name, Modifier.fillMaxSize(0.74f).clip(RoundedCornerShape(12.dp)))
+                            else Icon(Icons.Filled.LibraryMusic, null, tint = p.accent)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(app.name, color = if (sel) p.accent else p.text, fontSize = 12.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                    }
+                }
+            }
+        }
+    }
+
     Box(Modifier.fillMaxSize().background(p.bg)) {
-        val art = np.art
         if (art != null) {
-            Image(art.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.45f; scaleX = 1.3f; scaleY = 1.3f })
+            Image(art.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.4f; scaleX = 1.3f; scaleY = 1.3f })
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(p.bg.copy(alpha = 0.55f), p.bg.copy(alpha = 0.97f)))))
-        } else Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(p.accent.copy(alpha = 0.18f), Color.Transparent), radius = 1400f)))
+        } else Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(p.accent.copy(alpha = 0.16f), Color.Transparent), radius = 1400f)))
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundIconButton(Icons.AutoMirrored.Filled.ArrowBack, size = 52.dp, desc = "Geri") { a.back() }
@@ -412,73 +487,46 @@ fun MusicScreen() {
                     Text("ŞİMDİ ÇALIYOR", color = p.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
                     com.motoplay.app.ui.widgets.AppChip(np.pkg, np.appName.ifBlank { "Müzik" }, p.accent)
                 }
-                if (np.pkg != null) BigButton("Uygulamayı aç", Icons.Filled.OpenInNew, height = 48.dp, filled = false) { Nav.openApp(ctx, np.pkg) }
+                if (np.pkg != null) RoundIconButton(Icons.Filled.OpenInNew, size = 52.dp, desc = "Uygulamayı aç") { Nav.openApp(ctx, np.pkg) }
+                if (!access) { Spacer(Modifier.width(8.dp)); RoundIconButton(Icons.Filled.NotificationsActive, size = 52.dp, tint = p.warn, desc = "Erişim") {
+                    ctx.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+                } }
             }
-            val player: @Composable (Modifier) -> Unit = { m ->
-                Column(m, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Text(if (np.hasMedia) np.title else "Müzik çalmıyor", color = p.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
-                        modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500))
-                    Text(listOf(np.artist, np.album).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { if (!access) "Bildirim erişimi verirsen şarkı bilgisi burada görünür" else "Aşağıdan bir uygulama seç" },
-                        color = p.muted, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(16.dp))
-                    if (np.durationMs > 0) {
-                        Slider(value = (pos.toFloat() / np.durationMs).coerceIn(0f, 1f), onValueChange = { MediaHub.seekTo((it * np.durationMs).toLong()) },
-                            colors = SliderDefaults.colors(thumbColor = p.accent, activeTrackColor = p.accent, inactiveTrackColor = p.track))
-                        Row(Modifier.fillMaxWidth()) {
-                            Text(Fmt.duration(pos), color = p.muted, fontFamily = p.digitFont, modifier = Modifier.weight(1f))
-                            Text("-" + Fmt.duration((np.durationMs - pos).coerceAtLeast(0)), color = p.muted, fontFamily = p.digitFont)
-                        }
+            if (landscape) {
+                Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    cover(Modifier.fillMaxHeight(0.95f))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                        info(false)
+                        Spacer(Modifier.height(4.dp))
+                        progress()
+                        Spacer(Modifier.height(6.dp))
+                        controls(true)
                     }
+                }
+                Spacer(Modifier.height(6.dp))
+                sources()
+                Spacer(Modifier.height(10.dp))
+            } else {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    cover(Modifier.fillMaxWidth(0.82f).padding(vertical = 10.dp))
+                    info(true)
+                    Spacer(Modifier.height(12.dp))
+                    progress()
                     Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                        RoundIconButton(Icons.Filled.SkipPrevious, size = 78.dp) { MediaHub.prev(ctx) }
-                        RoundIconButton(if (np.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, size = 104.dp, filled = true) { MediaHub.playPause(ctx) }
-                        RoundIconButton(Icons.Filled.SkipNext, size = 78.dp) { MediaHub.next(ctx) }
-                    }
+                    controls(false)
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { MediaHub.volume(ctx, false); vol = MediaHub.volumeLevel(ctx) }) { Icon(Icons.AutoMirrored.Filled.VolumeDown, null, tint = p.muted) }
+                        Icon(Icons.AutoMirrored.Filled.VolumeDown, null, tint = p.muted)
                         Slider(value = vol, onValueChange = { v ->
                             vol = v
                             val am = ctx.getSystemService(android.media.AudioManager::class.java)
                             am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (v * am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)).roundToInt(), 0)
-                        }, modifier = Modifier.weight(1f), colors = SliderDefaults.colors(thumbColor = p.text, activeTrackColor = p.text, inactiveTrackColor = p.track))
-                        IconButton(onClick = { MediaHub.volume(ctx, true); vol = MediaHub.volumeLevel(ctx) }) { Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = p.muted) }
+                        }, modifier = Modifier.weight(1f).padding(horizontal = 8.dp), colors = SliderDefaults.colors(thumbColor = p.text, activeTrackColor = p.text, inactiveTrackColor = p.track))
+                        Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = p.muted)
                     }
                 }
-            }
-            val cover: @Composable (Modifier) -> Unit = { m ->
-                Box(m.aspectRatio(1f).clip(RoundedCornerShape(28.dp)).background(Brush.linearGradient(listOf(p.accent.copy(alpha = 0.7f), p.surface2)))
-                    .border(1.dp, p.stroke, RoundedCornerShape(28.dp)), contentAlignment = Alignment.Center) {
-                    if (art != null) Image(art.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    else Icon(Icons.Filled.MusicNote, null, tint = Color.White, modifier = Modifier.fillMaxSize(0.4f))
-                }
-            }
-            if (landscape) Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                cover(Modifier.fillMaxHeight(0.92f))
-                player(Modifier.weight(1f))
-            } else Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                cover(Modifier.fillMaxWidth(0.82f).padding(vertical = 12.dp))
-                player(Modifier.fillMaxWidth())
-            }
-            if (!access) Text("Şarkı bilgisi ve tam kontrol için: Ayarlar > İzinler > Müzik kontrolü", color = p.warn, fontSize = 12.sp,
-                modifier = Modifier.padding(horizontal = 24.dp).clickable { ctx.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) })
-            if (apps.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    apps.forEach { app ->
-                        val sel = app.pkg == np.pkg
-                        Column(Modifier.width(78.dp).pressable { Nav.openApp(ctx, app.pkg) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.size(62.dp).clip(RoundedCornerShape(18.dp)).background(p.surface2)
-                                .border(if (sel) 3.dp else 1.dp, if (sel) p.accent else p.stroke, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
-                                if (app.icon != null) Image(app.icon.asImageBitmap(), app.name, Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)))
-                                else Icon(Icons.Filled.LibraryMusic, null, tint = p.accent)
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Text(app.name, color = if (sel) p.accent else p.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                        }
-                    }
-                }
+                sources()
+                Spacer(Modifier.height(14.dp))
             }
         }
     }
@@ -661,9 +709,6 @@ fun AboutScreen() {
         }
         SettingsGroup("Geliştirici") {
             SettingRow("MGLabs by Mahsun", "Tasarım ve geliştirme", Icons.Filled.Code)
-            SettingRow("Kaynak kodu", "github.com/mglabs36/motoplay", Icons.Filled.Language, onClick = {
-                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/mglabs36/motoplay"))) }
-            })
         }
         SettingsGroup("Neler yapabilir?") {
             listOf(

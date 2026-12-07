@@ -350,10 +350,39 @@ fun ThemesScreen() {
             Store.updateSettings { Json.applyTheme(it, JSONObject(txt)) }
         }.onSuccess { ctx.toast("Tema yüklendi") }.onFailure { ctx.toast("Geçersiz tema dosyası") }
     }
-    ScreenScaffold("Temalar", onBack = a.back) {
-        SectionTitle("TEMA")
+    ScreenScaffold("Temalar", onBack = a.back, subtitle = "${Palettes.all.size} hazır tema • ${st.customThemes.size} kendi temam") {
+        SectionTitle("TEMALARIM")
         FlowRowCompat(spacing = 10.dp) {
-            Palettes.all.forEach { pal -> ThemePreview(pal, selected = st.themeId == pal.id) { Store.updateSettings { it.copy(themeId = pal.id) } } }
+            Column(
+                Modifier.width(150.dp).height(122.dp).clip(RoundedCornerShape(18.dp)).background(p.accent.copy(alpha = 0.1f))
+                    .border(2.dp, p.accent.copy(alpha = 0.6f), RoundedCornerShape(18.dp)).clickable { a.open(Screen.ThemeEditor(null)) }.padding(12.dp),
+                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(Icons.Filled.AddCircle, null, tint = p.accent, modifier = Modifier.size(36.dp))
+                Text("Sıfırdan tema", color = p.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+            st.customThemes.forEach { ct ->
+                val pal = Palettes.fromCustom(ct)
+                Box {
+                    ThemePreview(pal, selected = st.themeId == ct.id) {
+                        Store.updateSettings { it.copy(themeId = ct.id, accentArgb = 0L, gaugeStyle = pal.defaultGauge) }
+                    }
+                    Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))
+                        .clickable { a.open(Screen.ThemeEditor(ct.id)) }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Edit, "Düzenle", tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+        SectionTitle("HAZIR TEMALAR")
+        FlowRowCompat(spacing = 10.dp) {
+            Palettes.all.forEach { pal -> ThemePreview(pal, selected = st.themeId == pal.id) { Store.updateSettings { it.copy(themeId = pal.id, gaugeStyle = pal.defaultGauge) } } }
+        }
+        BigButton("Bu temayı düzenleyerek kendi temanı yap", Icons.Filled.Brush, Modifier.fillMaxWidth(), filled = false) {
+            val base = Palettes.find(st.themeId, st.customThemes)
+            val ct = Palettes.toCustom(base, base.name + " (benim)")
+            Store.updateSettings { it.copy(customThemes = it.customThemes + ct) }
+            a.open(Screen.ThemeEditor(ct.id))
         }
         SectionTitle("VURGU RENGİ")
         FlowRowCompat(spacing = 10.dp) {
@@ -370,7 +399,8 @@ fun ThemesScreen() {
         SwitchRow("Otomatik gece-gündüz", "Gün doğumu/batımına göre gündüz teması ile seçili tema arasında geçer", st.autoDayNight, Icons.Filled.Brightness4) { v ->
             Store.updateSettings { it.copy(autoDayNight = v) }
         }
-        if (st.autoDayNight) ChoiceRow("Gündüz teması", Palettes.all, Palettes.byId(st.dayThemeId), { it.name }) { pal -> Store.updateSettings { it.copy(dayThemeId = pal.id) } }
+        if (st.autoDayNight) ChoiceRow("Gündüz teması", Palettes.all.filter { it.isLight } + st.customThemes.map { Palettes.fromCustom(it) },
+            Palettes.find(st.dayThemeId, st.customThemes), { it.name }) { pal -> Store.updateSettings { it.copy(dayThemeId = pal.id) } }
         SectionTitle("SAYFA GEÇİŞLERİ")
         ChoiceRow("Geçiş animasyonu", Transition.entries.toList(), st.transition, { it.label }) { t -> Store.updateSettings { it.copy(transition = t) } }
         ChoiceRow("Sayfa göstergesi", IndicatorStyle.entries.toList(), st.indicator, { it.label }) { t -> Store.updateSettings { it.copy(indicator = t) } }
@@ -412,7 +442,7 @@ private fun ThemePreview(pal: MotoPalette, selected: Boolean, onClick: () -> Uni
             .clickable { onClick() }.padding(12.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)).background(pal.surface), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(56.dp).clip(RoundedCornerShape((pal.radius / 2.6f).dp)).background(pal.surface), contentAlignment = Alignment.Center) {
                 Text("88", color = pal.text, fontWeight = FontWeight.Black, fontSize = 24.sp, fontFamily = pal.digitFont)
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -531,8 +561,11 @@ fun SettingsScreen() {
             SettingRow("Yatış açısını sıfırla", "Şu anki duruşu 0° kabul et", Icons.Filled.CenterFocusStrong, onClick = { RideRepo.send(RideRepo.Command.CalibrateLean); ctx.toast("Sıfırlandı") })
             SwitchRow("Yönü ters çevir", "Sola yatınca SAĞ gösteriyorsa aç", st.leanInvert, Icons.Filled.SwapHoriz) { v -> Store.updateSettings { it.copy(leanInvert = v) } }
         }
-        SettingsGroup("Ekran", footer = "Yön kilidi açıkken telefonu yana çevirdiğinde ekran yatayda kilitlenir; üst çubuktaki kilide dokunarak açarsın.") {
-            SwitchRow("Yatayda otomatik kilitle", "Yana çevirince yatay konumda kalsın", st.autoLandscapeLock, Icons.Filled.ScreenLockRotation) { v -> Store.updateSettings { it.copy(autoLandscapeLock = v) } }
+        SettingsGroup("Ekran", footer = "Kilitliyken telefonu çevirsen de ekran seçtiğin yönde kalır. Üst çubuktaki \"Kilitli\" etiketine dokunarak da açabilirsin.") {
+            ChoiceRow("Ekran yönü", listOf(0, 1, 2), st.orientationLock, { when (it) { 1 -> "Yatayda kilitli"; 2 -> "Dikeyde kilitli"; else -> "Serbest" } }) { v ->
+                if (v == 0) com.motoplay.app.OrientState.unlock() else Store.updateSettings { it.copy(orientationLock = v) }
+            }
+            SwitchRow("Döndürünce kilit önerisi", "Ekran dönünce kısa süre \"Bu yönde kilitle\" düğmesi göster", st.rotationHint, Icons.Filled.ScreenRotation) { v -> Store.updateSettings { it.copy(rotationHint = v) } }
             SwitchRow("Ekranı açık tut", null, st.keepScreenOn, Icons.Filled.LightMode) { v -> Store.updateSettings { it.copy(keepScreenOn = v) } }
             SwitchRow("Güneş modu", "Parlaklığı en yükseğe çıkarır", st.sunMode, Icons.Filled.WbSunny) { v -> Store.updateSettings { it.copy(sunMode = v) } }
             SwitchRow("Dokunsal titreşim", "Düğmelere basınca hafif titreşim", st.haptics, Icons.Filled.Vibration) { v -> Store.updateSettings { it.copy(haptics = v) } }

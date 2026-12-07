@@ -7,6 +7,8 @@ import com.motoplay.app.ride.DayWx
 import com.motoplay.app.util.Geo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -21,7 +23,7 @@ import java.util.Locale
  *  - Open-Meteo: hava durumu
  */
 object OsmApi {
-    private const val UA = "MotoPlay/3.0 (Android; MGLabs; github.com/mglabs36/motoplay)"
+    private const val UA = "MotoPlay/4.0 (Android; MGLabs by Mahsun)"
     // overpass-api.de sık sık "kapasite dolu" (502) dönüyor; çalışan aynalar önce denenir.
     private val overpassHosts = listOf(
         "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
@@ -141,27 +143,41 @@ object OsmApi {
         ATM("ATM", "[amenity=atm]", "amenity:atm", "atm"),
     }
 
-    suspend fun nearby(lat: Double, lon: Double, kind: PoiKind, radiusM: Int = 6000): List<Poi> = withContext(Dispatchers.IO) {
-        val viaOverpass = runCatching {
-            val q = "[out:json][timeout:25];(node(around:$radiusM,${f(lat)},${f(lon)})${kind.filter};" +
-                    "way(around:$radiusM,${f(lat)},${f(lon)})${kind.filter};);out center 40;"
-            val els = overpass(q, 25000)
-            (0 until els.length()).mapNotNull {
-                val o = els.getJSONObject(it)
-                val la = if (o.has("lat")) o.getDouble("lat") else o.optJSONObject("center")?.optDouble("lat") ?: return@mapNotNull null
-                val lo = if (o.has("lon")) o.getDouble("lon") else o.optJSONObject("center")?.optDouble("lon") ?: return@mapNotNull null
-                val tags = o.optJSONObject("tags")
-                val name = tags?.optString("name")?.ifBlank { null } ?: tags?.optString("brand")?.ifBlank { null } ?: kind.label
-                Poi(name, la, lo, Geo.distanceM(lat, lon, la, lo), kind.label)
-            }.sortedBy { it.distanceM }
+    private val nearbyCache = HashMap<String, Pair<Long, List<Poi>>>()
+
+    /**
+     * Yakındaki yerler: Photon (hızlı) ve Overpass (ayrıntılı) aynı anda sorgulanır, sonuçlar birleştirilir.
+     * [onPartial] ilk gelen sonuçla hemen çağrılır.
+     */
+    suspend fun nearby(lat: Double, lon: Double, kind: PoiKind, radiusM: Int = 6000, onPartial: ((List<Poi>) -> Unit)? = null): List<Poi> = coroutineScope {
+        val key = "${kind.name}_${(lat * 100).toInt()}_${(lon * 100).toInt()}"
+        nearbyCache[key]?.let { (t, l) -> if (System.currentTimeMillis() - t < 5 * 60_000 && l.isNotEmpty()) return@coroutineScope l }
+        val ph = async(Dispatchers.IO) { runCatching { photon(lat, lon, kind, radiusM) } }
+        val ov = async(Dispatchers.IO) {
+            runCatching {
+                val q = "[out:json][timeout:25];(node(around:$radiusM,${f(lat)},${f(lon)})${kind.filter};" +
+                        "way(around:$radiusM,${f(lat)},${f(lon)})${kind.filter};);out center 40;"
+                val els = overpass(q, 25000)
+                (0 until els.length()).mapNotNull {
+                    val o = els.getJSONObject(it)
+                    val la = if (o.has("lat")) o.getDouble("lat") else o.optJSONObject("center")?.optDouble("lat") ?: return@mapNotNull null
+                    val lo = if (o.has("lon")) o.getDouble("lon") else o.optJSONObject("center")?.optDouble("lon") ?: return@mapNotNull null
+                    val tags = o.optJSONObject("tags")
+                    val name = tags?.optString("name")?.ifBlank { null } ?: tags?.optString("brand")?.ifBlank { null } ?: kind.label
+                    Poi(name, la, lo, Geo.distanceM(lat, lon, la, lo), kind.label)
+                }
+            }
         }
-        val list = viaOverpass.getOrNull()
-        if (list != null && list.isNotEmpty()) return@withContext list
-        // Yedek: Photon (komoot) arama servisi, kutu içinde etiket filtresiyle
-        val viaPhoton = runCatching { photon(lat, lon, kind, radiusM) }
-        viaPhoton.getOrNull()?.let { if (it.isNotEmpty() || list != null) return@withContext it }
-        if (list != null) return@withContext list
-        throw viaOverpass.exceptionOrNull() ?: RuntimeException("Bağlantı hatası")
+        val first = ph.await()
+        first.getOrNull()?.takeIf { it.isNotEmpty() }?.let { onPartial?.invoke(it) }
+        val second = ov.await()
+        val merged = ArrayList<Poi>()
+        (second.getOrNull() ?: emptyList()).forEach { merged.add(it) }
+        (first.getOrNull() ?: emptyList()).forEach { p -> if (merged.none { Geo.distanceM(it.lat, it.lon, p.lat, p.lon) < 50f }) merged.add(p) }
+        if (merged.isEmpty() && first.isFailure && second.isFailure) throw second.exceptionOrNull() ?: RuntimeException("Bağlantı hatası")
+        val res = merged.sortedBy { it.distanceM }
+        nearbyCache[key] = System.currentTimeMillis() to res
+        res
     }
 
     private fun photon(lat: Double, lon: Double, kind: PoiKind, radiusM: Int): List<Poi> {
@@ -182,20 +198,84 @@ object OsmApi {
         }.filter { it.distanceM <= radiusM * 1.5f }.sortedBy { it.distanceM }
     }
 
-    data class SearchResult(val name: String, val lat: Double, val lon: Double)
+    data class SearchResult(val title: String, val subtitle: String, val lat: Double, val lon: Double, val kind: String = "") {
+        val name: String get() = if (subtitle.isBlank()) title else "$title, $subtitle"
+    }
 
-    suspend fun search(query: String, nearLat: Double?, nearLon: Double?): List<SearchResult> = withContext(Dispatchers.IO) {
-        var url = "https://nominatim.openstreetmap.org/search?format=json&limit=10&accept-language=tr&q=" +
+    private fun photonSearch(query: String, lat: Double?, lon: Double?): List<SearchResult> {
+        var url = "https://photon.komoot.io/api/?limit=10&q=" + URLEncoder.encode(query, "UTF-8")
+        if (lat != null && lon != null && !lat.isNaN()) url += "&lat=${f(lat)}&lon=${f(lon)}&location_bias_scale=0.4"
+        val feats = JSONObject(get(url, 10000)).optJSONArray("features") ?: JSONArray()
+        return (0 until feats.length()).mapNotNull {
+            val ft = feats.getJSONObject(it)
+            val c = ft.optJSONObject("geometry")?.optJSONArray("coordinates") ?: return@mapNotNull null
+            val pr = ft.optJSONObject("properties") ?: JSONObject()
+            fun g(k: String) = pr.optString(k, "").trim()
+            val street = listOf(g("street"), g("housenumber")).filter { it.isNotBlank() }.joinToString(" ")
+            val title = g("name").ifBlank { street }.ifBlank { g("district") }.ifBlank { g("city") }.ifBlank { return@mapNotNull null }
+            val sub = listOf(if (title != street) street else "", g("district"), g("city").ifBlank { g("county") }, g("state"), g("country"))
+                .filter { it.isNotBlank() && it != title }.distinct().take(4).joinToString(", ")
+            SearchResult(title, sub, c.getDouble(1), c.getDouble(0), g("osm_value"))
+        }
+    }
+
+    private fun nominatimSearch(query: String, lat: Double?, lon: Double?): List<SearchResult> {
+        var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=10&addressdetails=1&dedupe=1&accept-language=tr&q=" +
                 URLEncoder.encode(query, "UTF-8")
-        if (nearLat != null && nearLon != null && !nearLat.isNaN()) {
-            val d = 1.0
-            url += "&viewbox=${f(nearLon - d)},${f(nearLat + d)},${f(nearLon + d)},${f(nearLat - d)}"
+        if (lat != null && lon != null && !lat.isNaN()) {
+            val d = 0.6
+            url += "&viewbox=${f(lon - d)},${f(lat + d)},${f(lon + d)},${f(lat - d)}"
         }
-        val a = JSONArray(get(url))
-        (0 until a.length()).map {
+        val a = JSONArray(get(url, 10000))
+        return (0 until a.length()).map {
             val o = a.getJSONObject(it)
-            SearchResult(o.optString("display_name"), o.optString("lat").toDouble(), o.optString("lon").toDouble())
+            val ad = o.optJSONObject("address") ?: JSONObject()
+            fun g(k: String) = ad.optString(k, "").trim()
+            val street = listOf(g("road"), g("house_number")).filter { s -> s.isNotBlank() }.joinToString(" ")
+            val title = o.optString("name").ifBlank { street }.ifBlank { o.optString("display_name").substringBefore(",") }
+            val sub = listOf(if (title != street) street else "", g("suburb").ifBlank { g("neighbourhood") }, g("town").ifBlank { g("city_district") }.ifBlank { g("county") },
+                g("city").ifBlank { g("province") }.ifBlank { g("state") }, g("country"))
+                .filter { s -> s.isNotBlank() && s != title }.distinct().take(4).joinToString(", ")
+            SearchResult(title, sub, o.optString("lat").toDouble(), o.optString("lon").toDouble(), o.optString("type"))
         }
+    }
+
+    /** İki arama servisini birlikte kullanır; yakın ve isme en çok uyan sonuçlar öne çıkar. */
+    suspend fun search(query: String, nearLat: Double?, nearLon: Double?): List<SearchResult> = withContext(Dispatchers.IO) {
+        val ph = async { runCatching { photonSearch(query, nearLat, nearLon) } }
+        val no = async { runCatching { nominatimSearch(query, nearLat, nearLon) } }
+        val r1 = ph.await(); val r2 = no.await()
+        if (r1.isFailure && r2.isFailure) throw r1.exceptionOrNull() ?: RuntimeException("Arama başarısız")
+        val all = ArrayList<Pair<SearchResult, Double>>()
+        val q = query.lowercase(Locale("tr")).trim()
+        fun score(r: SearchResult, rank: Int): Double {
+            var sc = rank.toDouble()
+            val t = r.title.lowercase(Locale("tr"))
+            if (t == q) sc -= 6 else if (t.startsWith(q)) sc -= 4 else if (t.contains(q)) sc -= 2
+            q.split(" ").filter { it.length > 2 }.forEach { w -> if (!(r.title + " " + r.subtitle).lowercase(Locale("tr")).contains(w)) sc += 3 }
+            if (nearLat != null && nearLon != null && !nearLat.isNaN()) {
+                val km = Geo.distanceM(nearLat, nearLon, r.lat, r.lon) / 1000.0
+                sc += when { km < 20 -> 0.0; km < 100 -> 1.5; km < 500 -> 3.0; else -> 5.0 }
+            }
+            return sc
+        }
+        (r1.getOrNull() ?: emptyList()).forEachIndexed { i, r -> all.add(r to score(r, i)) }
+        (r2.getOrNull() ?: emptyList()).forEachIndexed { i, r ->
+            if (all.none { (o, _) -> Geo.distanceM(o.lat, o.lon, r.lat, r.lon) < 60f }) all.add(r to score(r, i) + 0.5)
+        }
+        all.sortedBy { it.second }.map { it.first }.take(12)
+    }
+
+    /** Koordinattan adres (haritada uzun basınca). */
+    suspend fun reverse(lat: Double, lon: Double): SearchResult = withContext(Dispatchers.IO) {
+        val o = JSONObject(get("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=tr&lat=${f(lat)}&lon=${f(lon)}", 10000))
+        val ad = o.optJSONObject("address") ?: JSONObject()
+        fun g(k: String) = ad.optString(k, "").trim()
+        val street = listOf(g("road"), g("house_number")).filter { it.isNotBlank() }.joinToString(" ")
+        val title = o.optString("name").ifBlank { street }.ifBlank { "Seçilen nokta" }
+        val sub = listOf(g("suburb").ifBlank { g("neighbourhood") }, g("town").ifBlank { g("county") }, g("city").ifBlank { g("province") })
+            .filter { it.isNotBlank() && it != title }.distinct().joinToString(", ")
+        SearchResult(title, sub, lat, lon)
     }
 
     suspend fun weather(lat: Double, lon: Double): Weather = withContext(Dispatchers.IO) {

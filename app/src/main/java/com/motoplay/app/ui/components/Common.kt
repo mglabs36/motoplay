@@ -74,9 +74,9 @@ fun MotoCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, highl
             .then(if (highlight != null && !p.isLight) Modifier.drawBehind {
                 drawRoundRect(highlight.copy(alpha = 0.18f), topLeft = Offset(-6f, -6f), size = Size(size.width + 12f, size.height + 12f), cornerRadius = CornerRadius(34.dp.toPx()))
             } else Modifier)
-            .clip(CardShape)
+            .clip(RoundedCornerShape(p.radius.dp))
             .background(Brush.verticalGradient(listOf(p.surface2, p.surface)))
-            .border(BorderStroke(if (highlight != null) 2.dp else 1.dp, highlight ?: p.stroke), CardShape)
+            .border(BorderStroke(if (highlight != null) 2.dp else 1.dp, highlight ?: p.stroke), RoundedCornerShape(p.radius.dp))
             .drawBehind {
                 // üst kenarda ince parlama
                 drawLine(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = if (p.isLight) 0.6f else 0.08f), Color.Transparent)),

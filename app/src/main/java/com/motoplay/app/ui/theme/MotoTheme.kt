@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -56,12 +57,20 @@ data class MotoPalette(
     val good: Color,
     val warn: Color = Color(0xFFFFB020),
     val isLight: Boolean = false,
-    val retroDigits: Boolean = false,
+    /** 0 Rajdhani, 1 klasik (serif), 2 mono, 3 Barlow */
+    val digitStyle: Int = 0,
     val carbon: Boolean = false,
     val glow: Boolean = false,
     val defaultGauge: GaugeStyle = GaugeStyle.ANALOG,
+    val radius: Int = 26,
+    val custom: Boolean = false,
 ) {
-    val digitFont: FontFamily get() = if (retroDigits) FontFamily.Serif else MotoFonts.digits
+    val digitFont: FontFamily get() = when (digitStyle) {
+        1 -> FontFamily.Serif
+        2 -> FontFamily.Monospace
+        3 -> MotoFonts.ui
+        else -> MotoFonts.digits
+    }
     val stroke: Color get() = if (isLight) Color(0x14000000) else Color(0x14FFFFFF)
     val onAccent: Color get() = if (accent.luminanceApprox() > 0.6f) Color.Black else Color.White
 }
@@ -95,10 +104,57 @@ object Palettes {
     val retro = MotoPalette(
         "retro", "Retro", bg = Color(0xFF15100A), surface = Color(0xFF241A10), surface2 = Color(0xFF302317),
         accent = Color(0xFFFFB347), accent2 = Color(0xFFF3E1C0), text = Color(0xFFF7E7CB), muted = Color(0xFFB39B7A),
-        track = Color(0xFF433223), danger = Color(0xFFE8553B), good = Color(0xFF9CCB5A), retroDigits = true,
+        track = Color(0xFF433223), danger = Color(0xFFE8553B), good = Color(0xFF9CCB5A), digitStyle = 1,
     )
-    val all = listOf(sport, dark, light, neon, carbon, retro)
+    private fun mk(id: String, name: String, bg: Long, s1: Long, s2: Long, acc: Long, acc2: Long, text: Long, muted: Long, track: Long,
+                   light: Boolean = false, glow: Boolean = false, carbon: Boolean = false, digits: Int = 0, gauge: GaugeStyle = GaugeStyle.ANALOG,
+                   danger: Long = 0xFFFF3B30, good: Long = 0xFF30D158, warn: Long = 0xFFFFB020) = MotoPalette(
+        id, name, Color(bg), Color(s1), Color(s2), Color(acc), Color(acc2), Color(text), Color(muted), Color(track),
+        Color(danger), Color(good), Color(warn), isLight = light, digitStyle = digits, carbon = carbon, glow = glow, defaultGauge = gauge,
+    )
+
+    val extra = listOf(
+        mk("ocean", "Okyanus", 0xFF021014, 0xFF0A1C22, 0xFF10272F, 0xFF00C2D1, 0xFF7FF3FF, 0xFFE6FBFF, 0xFF7FA3AB, 0xFF173640, glow = true),
+        mk("forest", "Orman", 0xFF050B06, 0xFF0F1A11, 0xFF162518, 0xFF3DDC84, 0xFFB7F5C9, 0xFFF0FFF3, 0xFF88A08D, 0xFF1E3022),
+        mk("sunset", "Gün Batımı", 0xFF120708, 0xFF1F0E12, 0xFF2A141A, 0xFFFF7A3D, 0xFFFF3D8B, 0xFFFFF1EA, 0xFFB39A93, 0xFF3A1E24, glow = true),
+        mk("gold", "Altın", 0xFF0A0906, 0xFF15130E, 0xFF201C14, 0xFFE8B84A, 0xFFFFF1C9, 0xFFF8F1E2, 0xFFA69C86, 0xFF2E2A20, digits = 1),
+        mk("purple", "Mor Gece", 0xFF07040D, 0xFF120B1E, 0xFF1B1230, 0xFFA45CFF, 0xFFE0C7FF, 0xFFF3EDFF, 0xFF9286AD, 0xFF2A1F45, glow = true),
+        mk("orange", "Turuncu Yarış", 0xFF0A0603, 0xFF17100A, 0xFF22170E, 0xFFFF6A00, 0xFFFFFFFF, 0xFFFFF4EA, 0xFFA89584, 0xFF33241A, glow = true),
+        mk("cobalt", "Kobalt", 0xFF020617, 0xFF0B1430, 0xFF101C42, 0xFF2F6BFF, 0xFFFFC400, 0xFFEEF2FF, 0xFF8792B5, 0xFF1A2550, gauge = GaugeStyle.DIGITAL),
+        mk("emerald", "Zümrüt", 0xFF03100C, 0xFF08201A, 0xFF0D2B23, 0xFF00D68F, 0xFFFFD54F, 0xFFE8FFF6, 0xFF7FA898, 0xFF12382E),
+        mk("lava", "Lav", 0xFF0B0503, 0xFF1A0C07, 0xFF25110A, 0xFFFF4500, 0xFFFFC107, 0xFFFFF0E6, 0xFFAE8F80, 0xFF3A1A10, glow = true, carbon = true),
+        mk("pink", "Pembe Neon", 0xFF0B0208, 0xFF1A0714, 0xFF260B1E, 0xFFFF2E9A, 0xFF00E5FF, 0xFFFFEAF6, 0xFFA884A0, 0xFF3A1230, glow = true, digits = 2, gauge = GaugeStyle.BAR),
+        mk("yellow", "Pist Sarısı", 0xFF0B0A02, 0xFF18170A, 0xFF22200F, 0xFFFFE600, 0xFFFFFFFF, 0xFFFFFDE7, 0xFFA9A47E, 0xFF34321A, digits = 2),
+        mk("military", "Askeri", 0xFF0B0C08, 0xFF171A12, 0xFF20241A, 0xFF9DB04A, 0xFFE2D9A8, 0xFFEDEFE2, 0xFF9A9F86, 0xFF2D3223, carbon = true),
+        mk("mono", "Monokrom", 0xFF000000, 0xFF0E0E0E, 0xFF171717, 0xFFFFFFFF, 0xFFBDBDBD, 0xFFFFFFFF, 0xFF8A8A8A, 0xFF262626, gauge = GaugeStyle.DIGITAL),
+        mk("nightred", "Gece Görüşü", 0xFF000000, 0xFF0D0303, 0xFF140505, 0xFFD01818, 0xFF8A1010, 0xFFE04040, 0xFF8A2A2A, 0xFF2A0A0A,
+            danger = 0xFFFF3030, good = 0xFFB03030, warn = 0xFFC04020, gauge = GaugeStyle.DIGITAL),
+        mk("ice", "Buz", 0xFFEAF4FA, 0xFFFFFFFF, 0xFFF3F8FB, 0xFF0077C8, 0xFF00B3D6, 0xFF0B1B26, 0xFF5B7080, 0xFFD3E3EE, light = true,
+            danger = 0xFFD70015, good = 0xFF1F8A3A),
+        mk("desert", "Kum", 0xFFF3EDE2, 0xFFFFFBF4, 0xFFF8F1E6, 0xFFC2581B, 0xFF6B4A2E, 0xFF2A1E14, 0xFF7E6B58, 0xFFE5D8C5, light = true, digits = 1,
+            danger = 0xFFC62828, good = 0xFF2E7D32),
+    )
+
+    val all = listOf(sport, dark, light, neon, carbon, retro) + extra
     fun byId(id: String) = all.firstOrNull { it.id == id } ?: sport
+
+    fun fromCustom(t: com.motoplay.app.data.CustomTheme) = MotoPalette(
+        t.id, t.name, Color(t.bg), Color(t.surface), Color(t.surface2), Color(t.accent), Color(t.accent2), Color(t.text), Color(t.muted),
+        Color(t.track), Color(t.danger), Color(t.good), Color(t.warn), isLight = t.isLight, digitStyle = t.digitFont, carbon = t.carbon,
+        glow = t.glow, radius = t.radius, custom = true,
+        defaultGauge = runCatching { GaugeStyle.valueOf(t.gauge) }.getOrDefault(GaugeStyle.ANALOG),
+    )
+
+    fun find(id: String, customs: List<com.motoplay.app.data.CustomTheme>): MotoPalette =
+        customs.firstOrNull { it.id == id }?.let { fromCustom(it) } ?: byId(id)
+
+    /** Hazır temayı düzenlenebilir özel temaya çevirir. */
+    fun toCustom(p: MotoPalette, name: String) = com.motoplay.app.data.CustomTheme(
+        name = name, isLight = p.isLight, bg = p.bg.toArgbLong(), surface = p.surface.toArgbLong(), surface2 = p.surface2.toArgbLong(),
+        accent = p.accent.toArgbLong(), accent2 = p.accent2.toArgbLong(), text = p.text.toArgbLong(), muted = p.muted.toArgbLong(),
+        track = p.track.toArgbLong(), danger = p.danger.toArgbLong(), good = p.good.toArgbLong(), warn = p.warn.toArgbLong(),
+        glow = p.glow, carbon = p.carbon, digitFont = p.digitStyle, radius = p.radius, gauge = p.defaultGauge.name,
+    )
 
     val accents = listOf(
         0xFFFF2B2B, 0xFFFF6A00, 0xFFFFB300, 0xFFFFE600, 0xFF30D158, 0xFF00C7BE,
@@ -111,9 +167,11 @@ val LocalGauge = staticCompositionLocalOf { GaugeStyle.ANALOG }
 
 fun resolvePalette(s: AppSettings, night: Boolean): MotoPalette {
     val dayActive = s.autoDayNight && !night
-    val base = if (dayActive) Palettes.byId(s.dayThemeId) else Palettes.byId(s.themeId)
-    return if (s.accentArgb != 0L && !dayActive) base.copy(accent = Color(s.accentArgb.toInt())) else base
+    val base = if (dayActive) Palettes.find(s.dayThemeId, s.customThemes) else Palettes.find(s.themeId, s.customThemes)
+    return if (s.accentArgb != 0L && !dayActive && !base.custom) base.copy(accent = Color(s.accentArgb.toInt())) else base
 }
+
+fun Color.toArgbLong(): Long = (this.toArgb().toLong() and 0xFFFFFFFFL)
 
 private fun TextStyle.ui() = copy(fontFamily = MotoFonts.ui)
 

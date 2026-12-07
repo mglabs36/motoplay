@@ -54,6 +54,9 @@ object Store {
             _settings.value = _settings.value.copy(activeProfileId = _profiles.value.first().id)
         }
 
+        // v4: yön kilidi artık otomatik değil, elle açılır
+        if (_settings.value.settingsVersion < 4) _settings.value = _settings.value.copy(settingsVersion = 4, autoLandscapeLock = false, orientationLock = 0)
+
         _fuel.value = prefs.getString("fuel", null)?.let { runCatching { Json.fuel(JSONArray(it)) }.getOrNull() } ?: emptyList()
         _maint.value = prefs.getString("maint", null)?.let { runCatching { Json.maint(JSONArray(it)) }.getOrNull() }
             ?: Defaults.maintenance()
@@ -121,6 +124,10 @@ object Store {
     }
 
     fun setOdometer(km: Double) = updateSettings { it.copy(odoBaseKm = km, odoBaseTrackedM = it.totalTrackedM) }
+
+    fun addRecent(p: Place) = updateSettings { st ->
+        st.copy(recentPlaces = (listOf(p) + st.recentPlaces.filter { kotlin.math.abs(it.lat - p.lat) > 1e-4 || kotlin.math.abs(it.lon - p.lon) > 1e-4 }).take(10))
+    }
 
     // ---------------- Trip sayaçları ----------------
     /** Uygulamanın ölçtüğü toplam mesafe (canlı kayıt dahil). */

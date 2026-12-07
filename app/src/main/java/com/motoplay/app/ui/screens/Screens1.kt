@@ -124,201 +124,6 @@ fun AppsScreen() {
     }
 }
 
-// ------------------------------------------------------------------ Navigasyon
-@Composable
-fun NavigationScreen() {
-    val a = LocalActions.current
-    val ctx = LocalContext.current
-    val p = LocalPalette.current
-    val s by RideRepo.state.collectAsState()
-    val st by Store.settings.collectAsState()
-    val scope = rememberCoroutineScope()
-    var q by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<OsmApi.SearchResult>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf<OsmApi.SearchResult?>(null) }
-    var preview by remember { mutableStateOf<OsmApi.Route?>(null) }
-    var previewLoading by remember { mutableStateOf(false) }
-    val previewPts = remember(preview, s.route) {
-        (preview?.points ?: s.route).map { TripPoint(it.first, it.second, 0L, 0f, 0f) }.ifEmpty { null }
-    }
-    val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
-
-    val favMarkers = listOfNotNull(st.home, st.work, st.parked) + st.savedPlaces + listOfNotNull(selected?.let { Place(it.name, it.lat, it.lon) })
-
-    val map: @Composable (Modifier) -> Unit = { m ->
-        Box(m.clip(RoundedCornerShape(20.dp))) {
-            key(previewPts?.size ?: 0) {
-                OsmMap(Modifier.fillMaxSize(), s.lat, s.lon, dark = !p.isLight, accent = p.accent, interactive = true, follow = selected == null && previewPts == null,
-                    zoom = 15.0, markers = favMarkers + listOfNotNull(s.destination), route = previewPts, onMarkerClick = { pl -> Nav.navigate(ctx, pl.lat, pl.lon) })
-            }
-            Row(Modifier.align(Alignment.BottomStart).padding(10.dp).clip(RoundedCornerShape(12.dp)).background(p.bg.copy(alpha = 0.85f)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${s.speedKmh.roundToInt()} km/sa", color = p.text, fontSize = 24.sp, fontWeight = FontWeight.Black)
-                s.speedLimit?.let { Spacer(Modifier.width(10.dp)); LimitSign(it, Modifier.size(40.dp)) }
-            }
-        }
-    }
-    val panel: @Composable (Modifier) -> Unit = { m ->
-        LazyColumn(m, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    MotoTextField(q, { q = it }, "Adres veya yer ara", Modifier.weight(1f))
-                    Spacer(Modifier.width(8.dp))
-                    RoundIconButton(Icons.Filled.Search, size = 60.dp, filled = true) {
-                        if (q.isBlank()) return@RoundIconButton
-                        loading = true
-                        scope.launch {
-                            results = runCatching { OsmApi.search(q, s.lat, s.lon) }.getOrElse { ctx.toast("Arama başarısız: internet bağlantısını kontrol et"); emptyList() }
-                            loading = false
-                        }
-                    }
-                }
-            }
-            if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            items(results) { r ->
-                val d = if (!s.lat.isNaN()) Fmt.km(Geo.distanceM(s.lat, s.lon, r.lat, r.lon).toDouble()) else ""
-                SettingRow(r.name.split(",").take(2).joinToString(","), "$d • " + r.name.split(",").drop(2).take(2).joinToString(","), Icons.Filled.Place, onClick = { selected = r; preview = null }) {
-                    RoundIconButton(Icons.Filled.Navigation, size = 52.dp, filled = true) { Nav.navigate(ctx, r.lat, r.lon) }
-                }
-            }
-            s.destination?.let { d ->
-                item {
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.accent.copy(alpha = 0.14f)).border(1.dp, p.accent.copy(alpha = 0.5f), RoundedCornerShape(18.dp)).clickable { a.open(Screen.Drive) }.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        IconTile(Icons.Filled.Flag)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Aktif rota: ${d.name}", color = p.text, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text((s.destRemainingM?.let { Fmt.km(it) } ?: "hesaplanıyor…") + (s.destEtaMs?.let { " • varış " + Fmt.time(it) } ?: ""), color = p.muted, fontSize = 13.sp)
-                        }
-                        TextButton(onClick = { RideRepo.send(RideRepo.Command.ClearDestination) }) { Text("İptal", color = p.danger) }
-                    }
-                }
-            }
-            selected?.let { sel ->
-                item {
-                    Column(Modifier.clip(RoundedCornerShape(18.dp)).background(p.surface2).border(1.dp, p.stroke, RoundedCornerShape(18.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(sel.name.split(",").first(), color = p.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(sel.name.split(",").drop(1).take(3).joinToString(",").trim(), color = p.muted, fontSize = 13.sp, maxLines = 2)
-                        val pv = preview
-                        if (pv != null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            StatTile("Mesafe", Fmt.km(pv.distanceM), Modifier.weight(1f))
-                            StatTile("Süre", "${(pv.durationS / 60).roundToInt()} dk", Modifier.weight(1f))
-                            StatTile("Varış", Fmt.time(System.currentTimeMillis() + (pv.durationS * 1000).toLong()), Modifier.weight(1f))
-                        } else BigButton(if (previewLoading) "Hesaplanıyor…" else "Rotayı önizle", Icons.Filled.Route, Modifier.fillMaxWidth(), filled = false, height = 52.dp) {
-                            if (s.lat.isNaN()) { ctx.toast("Konum bekleniyor"); return@BigButton }
-                            previewLoading = true
-                            scope.launch {
-                                preview = runCatching { OsmApi.route(s.lat, s.lon, sel.lat, sel.lon) }.getOrElse { ctx.toast("Rota alınamadı"); null }
-                                previewLoading = false
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            BigButton("Başlat", Icons.Filled.Navigation, Modifier.weight(1.4f), height = 58.dp, color = Color(0xFF1E8E3E)) {
-                                RideRepo.send(RideRepo.Command.StartNav(Place(sel.name.split(",").first(), sel.lat, sel.lon)))
-                                a.back(); a.open(Screen.Drive)
-                            }
-                            BigButton("Google", Icons.Filled.Map, Modifier.weight(1f), height = 58.dp, filled = false) {
-                                Nav.navigate(ctx, sel.lat, sel.lon)
-                            }
-                        }
-                        Text("Başlat: MotoPlay içinde sesli, adım adım yol tarifi; rota ve mesafe sürüşlerine kaydedilir.", color = p.muted, fontSize = 12.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            BigButton("Ev", Icons.Filled.Home, Modifier.weight(1f), filled = false, height = 46.dp) {
-                                Store.updateSettings { it.copy(home = Place("Ev", sel.lat, sel.lon)) }; ctx.toast("Ev kaydedildi")
-                            }
-                            BigButton("İş", Icons.Filled.Work, Modifier.weight(1f), filled = false, height = 46.dp) {
-                                Store.updateSettings { it.copy(work = Place("İş", sel.lat, sel.lon)) }; ctx.toast("İş kaydedildi")
-                            }
-                            BigButton("Favori", Icons.Filled.Star, Modifier.weight(1f), filled = false, height = 46.dp) {
-                                Store.updateSettings { it.copy(savedPlaces = it.savedPlaces + Place(sel.name.split(",").first(), sel.lat, sel.lon)) }
-                                ctx.toast("Favorilere eklendi")
-                            }
-                        }
-                    }
-                }
-            }
-            item { SectionTitle("KISAYOLLAR") }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BigButton("Eve git", Icons.Filled.Home, Modifier.weight(1f)) {
-                        st.home?.let { RideRepo.send(RideRepo.Command.StartNav(it)); a.back(); a.open(Screen.Drive) } ?: ctx.toast("Önce bir adres arayıp Ev olarak kaydet")
-                    }
-                    BigButton("İşe git", Icons.Filled.Work, Modifier.weight(1f)) {
-                        st.work?.let { RideRepo.send(RideRepo.Command.StartNav(it)); a.back(); a.open(Screen.Drive) } ?: ctx.toast("Önce bir adres arayıp İş olarak kaydet")
-                    }
-                }
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BigButton("Konumu ev yap", Icons.Filled.MyLocation, Modifier.weight(1f), filled = false, height = 52.dp) {
-                        if (!s.lat.isNaN()) { Store.updateSettings { it.copy(home = Place("Ev", s.lat, s.lon)) }; ctx.toast("Ev = şu anki konum") }
-                    }
-                    BigButton("Yakındakiler", Icons.Filled.LocalGasStation, Modifier.weight(1f), filled = false, height = 52.dp) { a.open(Screen.Nearby()) }
-                }
-            }
-            if (st.savedPlaces.isNotEmpty()) item { SectionTitle("FAVORİ YERLER") }
-            items(st.savedPlaces) { pl ->
-                SettingRow(pl.name, if (!s.lat.isNaN()) Fmt.km(Geo.distanceM(s.lat, s.lon, pl.lat, pl.lon).toDouble()) else null, Icons.Filled.Star,
-                    onClick = { RideRepo.send(RideRepo.Command.StartNav(pl)); a.back(); a.open(Screen.Drive) }) {
-                    IconButton(onClick = { Store.updateSettings { it.copy(savedPlaces = it.savedPlaces - pl) } }) { Icon(Icons.Filled.Delete, "Sil", tint = p.muted) }
-                }
-            }
-            item { Text("Rotalar OSRM ile hesaplanır. İstersen Google düğmesiyle harita uygulamanda da açabilirsin.", color = p.muted, fontSize = 12.sp) }
-        }
-    }
-    ScreenScaffold("Navigasyon", onBack = a.back, scroll = false) {
-        if (landscape) Row(Modifier.fillMaxSize().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            map(Modifier.weight(1.3f).fillMaxHeight()); panel(Modifier.weight(1f).fillMaxHeight())
-        } else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            map(Modifier.fillMaxWidth().weight(1f)); panel(Modifier.fillMaxWidth().weight(1.1f))
-        }
-    }
-}
-
-// ------------------------------------------------------------------ Yakındakiler
-@Composable
-fun NearbyScreen(initial: OsmApi.PoiKind) {
-    val a = LocalActions.current
-    val ctx = LocalContext.current
-    val p = LocalPalette.current
-    val s by RideRepo.state.collectAsState()
-    var kind by remember { mutableStateOf(initial) }
-    var list by remember { mutableStateOf<List<Poi>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val hasLoc = !s.lat.isNaN()
-    var retry by remember { mutableIntStateOf(0) }
-    LaunchedEffect(kind, hasLoc, retry) {
-        if (!hasLoc) return@LaunchedEffect
-        list = null; error = null
-        val r = runCatching { OsmApi.nearby(s.lat, s.lon, kind) }
-        list = r.getOrNull() ?: emptyList()
-        if (r.isFailure) error = "Harita sunucularına ulaşılamadı. İnterneti kontrol edip tekrar dene."
-    }
-    ScreenScaffold("Yakındakiler", onBack = a.back) {
-        ChoiceRow("Ne arıyorsun?", OsmApi.PoiKind.entries.toList(), kind, { it.label }) { kind = it }
-        when {
-            !hasLoc -> EmptyHint("Konum bekleniyor…")
-            list == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            error != null -> {
-                EmptyHint(error!!, Icons.Filled.CloudOff)
-                BigButton("Tekrar dene", Icons.Filled.Refresh, Modifier.fillMaxWidth(), filled = false) { retry++ }
-            }
-            list!!.isEmpty() -> EmptyHint("6 km içinde ${kind.label.lowercase()} bulunamadı")
-            else -> list!!.take(30).forEach { poi ->
-                SettingRow(poi.name, Fmt.km(poi.distanceM.toDouble()), Icons.Filled.Place, onClick = {
-                    RideRepo.send(RideRepo.Command.StartNav(Place(poi.name, poi.lat, poi.lon))); a.back(); a.open(Screen.Drive)
-                }) {
-                    RoundIconButton(Icons.Filled.Navigation, size = 52.dp, filled = true) {
-                        RideRepo.send(RideRepo.Command.StartNav(Place(poi.name, poi.lat, poi.lon))); a.back(); a.open(Screen.Drive)
-                    }
-                }
-            }
-        }
-        Text("Veriler OpenStreetMap'ten gelir.", color = p.muted, fontSize = 12.sp)
-    }
-}
-
 // ------------------------------------------------------------------ Sürüşler
 @Composable
 fun TripsScreen() {
@@ -398,8 +203,16 @@ fun TripDetailScreen(id: String) {
     }) {
         if (trip.points.size > 1) {
             val c = trip.points[trip.points.size / 2]
-            OsmMap(Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(20.dp)), c.lat, c.lon, dark = !p.isLight, accent = p.accent,
-                interactive = true, follow = false, zoom = 13.0, route = trip.points)
+            val ms = com.motoplay.app.ui.map.rememberMapState()
+            LaunchedEffect(Unit) { ms.follow = false; delay(300); ms.fit(trip.points.map { it.lat to it.lon }) }
+            Box(Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(22.dp))) {
+                OsmMap(Modifier.fillMaxSize(), Double.NaN, Double.NaN, dark = !p.isLight, accent = p.accent, interactive = true, state = ms, zoom = 13.0,
+                    route = trip.points, pins = listOf(
+                        com.motoplay.app.ui.map.MapPin(com.motoplay.app.data.Place("Başlangıç", trip.points.first().lat, trip.points.first().lon), com.motoplay.app.ui.map.PinKind.FAV),
+                        com.motoplay.app.ui.map.MapPin(com.motoplay.app.data.Place("Bitiş", trip.points.last().lat, trip.points.last().lon), com.motoplay.app.ui.map.PinKind.DEST)))
+                com.motoplay.app.ui.map.MapControls(ms, Modifier.align(Alignment.TopEnd).padding(10.dp), size = 44.dp, showHeading = false)
+                com.motoplay.app.ui.map.MapCredit(Modifier.align(Alignment.BottomEnd).padding(6.dp))
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatTile("Mesafe", "%.1f".format(sm.distanceM / 1000), Modifier.weight(1f), "km")

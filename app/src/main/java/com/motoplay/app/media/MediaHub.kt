@@ -112,8 +112,15 @@ object MediaHub {
         runCatching { pick(msm?.getActiveSessions(ComponentName(ctx, MediaListenerService::class.java))) }
     }
 
+    private var sessions: List<MediaController> = emptyList()
+
+    fun controllerFor(pkg: String): MediaController? = sessions.firstOrNull { it.packageName == pkg }
+
     private fun pick(list: List<MediaController>?) {
-        val best = list?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: list?.firstOrNull()
+        sessions = list ?: emptyList()
+        val pref = com.motoplay.app.data.Store.settings.value.musicApp
+        val best = list?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+            ?: list?.firstOrNull { it.packageName == pref } ?: list?.firstOrNull()
         if (best?.sessionToken != controller?.sessionToken) {
             controller?.unregisterCallback(cb)
             controller = best
@@ -159,10 +166,17 @@ object MediaHub {
     fun playPause(ctx: Context) {
         val c = controller
         if (c != null) { if (_now.value.playing) c.transportControls.pause() else c.transportControls.play() }
-        else key(ctx, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        else startPreferred(ctx) ?: key(ctx, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
     }
 
-    fun play(ctx: Context) { controller?.transportControls?.play() ?: key(ctx, KeyEvent.KEYCODE_MEDIA_PLAY) }
+    /** Etkin oturum yoksa kullanıcının seçtiği müzik uygulamasında çalmayı başlatır. */
+    private fun startPreferred(ctx: Context): Unit? {
+        val pkg = com.motoplay.app.data.Store.settings.value.musicApp ?: return null
+        MusicApps.play(ctx, pkg)
+        return Unit
+    }
+
+    fun play(ctx: Context) { controller?.transportControls?.play() ?: startPreferred(ctx) ?: key(ctx, KeyEvent.KEYCODE_MEDIA_PLAY) }
     fun pause(ctx: Context) { controller?.transportControls?.pause() ?: key(ctx, KeyEvent.KEYCODE_MEDIA_PAUSE) }
     fun next(ctx: Context) { controller?.transportControls?.skipToNext() ?: key(ctx, KeyEvent.KEYCODE_MEDIA_NEXT) }
     fun prev(ctx: Context) { controller?.transportControls?.skipToPrevious() ?: key(ctx, KeyEvent.KEYCODE_MEDIA_PREVIOUS) }

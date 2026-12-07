@@ -109,7 +109,7 @@ class ScreenshotTest {
         Store.updateSettings { it.copy(themeId = themeId) }
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            MotoTheme(Palettes.byId(themeId), Store.settings.value.gaugeStyle) {
+            MotoTheme(Palettes.find(themeId, Store.settings.value.customThemes), Store.settings.value.gaugeStyle) {
                 CompositionLocalProvider(LocalActions provides AppActions({}, {}, {}, {}, {})) {
                     Box(Modifier.fillMaxSize()) { content() }
                 }
@@ -222,6 +222,15 @@ class ScreenshotTest {
         com.motoplay.app.media.InAppNotif("k2", "org.telegram.messenger", "Telegram", "Moto Grup", "Cumartesi 09:00 Kilyos sürüşü, katılan?", System.currentTimeMillis() - 600_000, null, null),
         com.motoplay.app.media.InAppNotif("k3", "com.google.android.gm", "Gmail", "Sigorta", "Poliçe yenileme hatırlatması", System.currentTimeMillis() - 3_600_000, null, null),
     )
+
+    @Test fun s30_tema_editoru() = show("39_tema_editoru") { ThemeEditorScreen(null) }
+    @Test fun s31_muzik_yatay() = show("40_muzik_yatay") { MusicScreen() }
+
+    @Config(qualifiers = "w412dp-h892dp-port-xhdpi")
+    @Test fun s32_navigasyon_dikey() = show("41_navigasyon_dikey") { NavigationScreen() }
+
+    @Test fun p10_tema_okyanus() { Store.updateSettings { it.copy(themeId = "ocean") }; root("10_tema_okyanus"); Store.updateSettings { it.copy(themeId = "sport") } }
+    @Test fun p11_tema_altin() { Store.updateSettings { it.copy(themeId = "gold") }; root("11_tema_altin"); Store.updateSettings { it.copy(themeId = "sport") } }
 
     @Test fun s16_kaza() {
         RideRepo.update { it.copy(crashCountdown = 23) }

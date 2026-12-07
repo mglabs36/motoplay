@@ -55,6 +55,30 @@ object Json {
         put("notifEnabled", s.notifEnabled); put("notifApps", JSONArray().apply { s.notifApps.forEach { put(it) } })
         put("notifRead", s.notifRead); put("notifReadAlways", s.notifReadAlways)
         put("autoLandscapeLock", s.autoLandscapeLock); put("orientationLock", s.orientationLock); put("navVoiceDefault", s.navVoiceDefault)
+        put("settingsVersion", s.settingsVersion); put("musicApp", s.musicApp ?: ""); put("mapStyle", s.mapStyle)
+        put("customThemes", JSONArray().apply { s.customThemes.forEach { put(customTheme(it)) } })
+        put("recentPlaces", JSONArray().apply { s.recentPlaces.forEach { put(place(it)) } })
+        put("rotationHint", s.rotationHint)
+    }
+
+    fun customTheme(t: CustomTheme): JSONObject = JSONObject().apply {
+        put("id", t.id); put("name", t.name); put("isLight", t.isLight)
+        put("bg", t.bg); put("surface", t.surface); put("surface2", t.surface2); put("accent", t.accent); put("accent2", t.accent2)
+        put("text", t.text); put("muted", t.muted); put("track", t.track); put("danger", t.danger); put("good", t.good); put("warn", t.warn)
+        put("glow", t.glow); put("carbon", t.carbon); put("digitFont", t.digitFont); put("radius", t.radius); put("gauge", t.gauge)
+    }
+
+    fun customTheme(o: JSONObject): CustomTheme {
+        val d = CustomTheme()
+        fun l(k: String, def: Long) = if (o.has(k)) o.optLong(k, def) else def
+        return CustomTheme(
+            id = o.optString("id", d.id), name = o.optString("name", d.name), isLight = o.optBoolean("isLight", d.isLight),
+            bg = l("bg", d.bg), surface = l("surface", d.surface), surface2 = l("surface2", d.surface2), accent = l("accent", d.accent),
+            accent2 = l("accent2", d.accent2), text = l("text", d.text), muted = l("muted", d.muted), track = l("track", d.track),
+            danger = l("danger", d.danger), good = l("good", d.good), warn = l("warn", d.warn),
+            glow = o.optBoolean("glow", d.glow), carbon = o.optBoolean("carbon", d.carbon), digitFont = o.optInt("digitFont", 0),
+            radius = o.optInt("radius", 26), gauge = o.optString("gauge", "ANALOG"),
+        )
     }
 
     fun settings(o: JSONObject): AppSettings {
@@ -134,12 +158,19 @@ object Json {
             autoLandscapeLock = bool("autoLandscapeLock", true),
             orientationLock = int("orientationLock", 0),
             navVoiceDefault = bool("navVoiceDefault", true),
+            settingsVersion = int("settingsVersion", 0),
+            musicApp = nstr("musicApp"),
+            mapStyle = str("mapStyle", "auto"),
+            customThemes = o.optJSONArray("customThemes")?.mapObj { customTheme(it) } ?: emptyList(),
+            recentPlaces = o.optJSONArray("recentPlaces")?.mapObj { place(it)!! } ?: emptyList(),
+            rotationHint = bool("rotationHint", true),
         )
     }
 
     /** Sadece görünümle ilgili ayarlar: tema paylaşımı için. */
     fun themeOnly(s: AppSettings): JSONObject = JSONObject().apply {
         put("motoplayTheme", 1)
+        s.customThemes.firstOrNull { it.id == s.themeId }?.let { put("custom", customTheme(it)) }
         put("themeId", s.themeId); put("accentArgb", s.accentArgb); put("autoDayNight", s.autoDayNight)
         put("dayThemeId", s.dayThemeId); put("gaugeStyle", s.gaugeStyle.name); put("gaugeMax", s.gaugeMax)
         put("transition", s.transition.name); put("indicator", s.indicator.name); put("wallpaperDim", s.wallpaperDim.toDouble())
@@ -147,8 +178,10 @@ object Json {
 
     fun applyTheme(s: AppSettings, o: JSONObject): AppSettings {
         if (!o.has("motoplayTheme")) throw IllegalArgumentException("MotoPlay tema dosyası değil")
-        return s.copy(
-            themeId = o.optString("themeId", s.themeId),
+        val custom = o.optJSONObject("custom")?.let { customTheme(it).copy(id = "c_" + newId()) }
+        val base = if (custom != null) s.copy(customThemes = s.customThemes + custom) else s
+        return base.copy(
+            themeId = custom?.id ?: o.optString("themeId", s.themeId),
             accentArgb = o.optLong("accentArgb", s.accentArgb),
             autoDayNight = o.optBoolean("autoDayNight", s.autoDayNight),
             dayThemeId = o.optString("dayThemeId", s.dayThemeId),

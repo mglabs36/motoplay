@@ -329,8 +329,11 @@ private fun MapCard(editing: Boolean, modifier: Modifier) {
     MotoCard(modifier, padding = 0.dp) {
         Box(Modifier.fillMaxSize()) {
             if (!s.lat.isNaN()) {
-                OsmMap(Modifier.fillMaxSize(), s.lat, s.lon, dark = !p.isLight, accent = p.accent, interactive = false, follow = true, zoom = 16.5,
-                    heading = if (s.speedKmh > 10) s.bearing else null, markers = listOfNotNull(s.destination), route = route.ifEmpty { null }, fitRoute = false)
+                val ms = com.motoplay.app.ui.map.rememberMapState()
+                LaunchedEffect(Unit) { ms.headingUp = true }
+                OsmMap(Modifier.fillMaxSize(), s.lat, s.lon, dark = !p.isLight, accent = p.accent, interactive = false, state = ms, zoom = 16.5,
+                    bearing = s.bearing, moving = s.speedKmh > 4, pins = listOfNotNull(s.destination?.let { com.motoplay.app.ui.map.MapPin(it, com.motoplay.app.ui.map.PinKind.DEST) }),
+                    route = route.ifEmpty { null }, showScale = false)
                 Box(Modifier.fillMaxSize().clickable(enabled = !editing) { actions.open(if (s.destination != null) Screen.Drive else Screen.Navigation) })
             } else {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {

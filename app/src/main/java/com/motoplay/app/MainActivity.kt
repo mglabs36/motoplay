@@ -38,6 +38,9 @@ object OrientState {
     /** Kilit yatay konumdayken açıldıysa, cihaz dik konuma gelene kadar yeniden kilitleme. */
     var suppressAutoLock = false
 
+    /** Ekran döndüğünde kısa süre gösterilen "bu yönde kilitle" önerisi: (zaman, yatay mı). */
+    val hint = kotlinx.coroutines.flow.MutableStateFlow(0L to false)
+
     fun unlock() {
         suppressAutoLock = true
         Store.updateSettings { it.copy(orientationLock = 0) }
@@ -99,12 +102,18 @@ class MainActivity : ComponentActivity() {
         checkAutoLock(newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE)
     }
 
+    private var lastLandscape: Boolean? = null
+
     private fun checkAutoLock(landscape: Boolean) {
         val s = Store.settings.value
+        if (lastLandscape != null && lastLandscape != landscape && s.orientationLock == 0 && s.rotationHint) {
+            OrientState.hint.value = System.currentTimeMillis() to landscape
+        }
+        lastLandscape = landscape
         if (!landscape) { OrientState.suppressAutoLock = false; return }
         if (s.autoLandscapeLock && s.orientationLock == 0 && !OrientState.suppressAutoLock) {
             OrientState.lockCurrent(true)
-            RideRepo.alert("Yatay konum kilitlendi • açmak için üstteki kilide dokun")
+            RideRepo.alert("Yatay konum kilitlendi")
         }
     }
 

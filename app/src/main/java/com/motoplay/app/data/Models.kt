@@ -173,9 +173,39 @@ data class AppSettings(
     val notifApps: List<String> = com.motoplay.app.media.NotifHub.suggested,
     val notifRead: Boolean = false,
     val notifReadAlways: Boolean = false,
-    val autoLandscapeLock: Boolean = true,
+    val autoLandscapeLock: Boolean = false,
     val orientationLock: Int = 0,
     val navVoiceDefault: Boolean = true,
+    // v4
+    val settingsVersion: Int = 0,
+    val musicApp: String? = null,
+    val mapStyle: String = "auto",
+    val customThemes: List<CustomTheme> = emptyList(),
+    val recentPlaces: List<Place> = emptyList(),
+    val rotationHint: Boolean = true,
+)
+
+/** Kullanıcının sıfırdan oluşturduğu tema. Renkler ARGB. */
+data class CustomTheme(
+    val id: String = "c_" + newId(),
+    val name: String = "Temam",
+    val isLight: Boolean = false,
+    val bg: Long = 0xFF07080A,
+    val surface: Long = 0xFF121418,
+    val surface2: Long = 0xFF1B1E23,
+    val accent: Long = 0xFFFF2B2B,
+    val accent2: Long = 0xFFFFFFFF,
+    val text: Long = 0xFFF4F5F7,
+    val muted: Long = 0xFF8E949C,
+    val track: Long = 0xFF24282D,
+    val danger: Long = 0xFFFF3B30,
+    val good: Long = 0xFF30D158,
+    val warn: Long = 0xFFFFB020,
+    val glow: Boolean = true,
+    val carbon: Boolean = false,
+    val digitFont: Int = 0,
+    val radius: Int = 26,
+    val gauge: String = "ANALOG",
 )
 
 data class FuelEntry(

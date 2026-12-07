@@ -116,6 +116,7 @@ fun MotoPlayRoot(voiceText: MutableState<String?>, onVoice: () -> Unit, onOnboar
                 }
                 AlertBanner(Modifier.align(Alignment.TopCenter))
                 NotifBanner(Modifier.align(Alignment.TopEnd))
+                RotationHint(Modifier.align(Alignment.BottomCenter))
                 CallOverlay()
                 CrashOverlay()
                 AnimatedVisibility(splash, enter = fadeIn(), exit = fadeOut(tween(500))) { Splash() }
@@ -143,6 +144,7 @@ private fun ScreenFor(s: Screen) {
         Screen.Settings -> SettingsScreen()
         Screen.Bike -> BikeProfileScreen()
         Screen.BikeEdit -> BikeEditScreen()
+        is Screen.ThemeEditor -> ThemeEditorScreen(s.id)
         Screen.Drive -> DriveScreen()
         Screen.Weather -> WeatherScreen()
         Screen.Notifications -> NotificationsScreen()
@@ -200,6 +202,29 @@ private fun AlertBanner(modifier: Modifier) {
             }
             Spacer(Modifier.width(12.dp))
             Text(a.text, color = if (a.kind == AlertKind.DANGER) Color.White else p.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** Ekran döndüğünde kısa süre görünen kilitleme önerisi (Android'in döndürme düğmesi gibi). */
+@Composable
+private fun RotationHint(modifier: Modifier) {
+    val p = LocalPalette.current
+    val h by com.motoplay.app.OrientState.hint.collectAsState()
+    val st by Store.settings.collectAsState()
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(h.first) { if (h.first > 0 && st.orientationLock == 0) { visible = true; delay(4500); visible = false } }
+    LaunchedEffect(st.orientationLock) { if (st.orientationLock != 0) visible = false }
+    AnimatedVisibility(visible, modifier = modifier.padding(bottom = 96.dp), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+        Row(
+            Modifier.clip(RoundedCornerShape(50)).background(p.surface2.copy(alpha = 0.97f)).border(1.dp, p.accent.copy(alpha = 0.6f), RoundedCornerShape(50))
+                .clickable { com.motoplay.app.OrientState.lockCurrent(h.second); visible = false }
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Filled.ScreenLockRotation, null, tint = p.accent, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(if (h.second) "Yatayda kilitle" else "Dikeyde kilitle", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

@@ -29,6 +29,7 @@ sealed interface Screen {
     data object Notifications : Screen
     data object NotifApps : Screen
     data object BikeEdit : Screen
+    data class ThemeEditor(val id: String?) : Screen
 }
 
 class AppActions(
