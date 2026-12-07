@@ -102,6 +102,15 @@ class RideService : Service(), SensorEventListener, LocationListener {
     private var routeFetchedDur = 0.0
     private var distSinceRoute = 0.0
     private var lastSpeedAlarm = 0L
+    // Navigasyon
+    private var routePts: List<Pair<Double, Double>> = emptyList()
+    private var cum = DoubleArray(0)
+    private var stepPts = IntArray(0)
+    private var steps: List<OsmApi.Step> = emptyList()
+    private var posIdx = 0
+    private var offCount = 0
+    private val announced = HashMap<Int, MutableSet<Int>>()
+    private var tripTitle = 
     private var lastRainWarn = 0L
     private val rotMat = FloatArray(9)
     private val orient = FloatArray(3)
@@ -431,7 +440,9 @@ class RideService : Service(), SensorEventListener, LocationListener {
                 id = newId(), start = s.recordStart, end = System.currentTimeMillis(),
                 distanceM = s.distanceM, movingMs = s.movingMs, maxSpeed = s.maxSpeed, avgSpeed = s.avgSpeed,
                 maxLeanLeft = tripMaxLeft, maxLeanRight = tripMaxRight, corners = s.corners, best0100Ms = tripBest0100,
+                title = tripTitle.ifBlank { s.destination?.name ?: "" },
             )
+            tripTitle = ""
             Store.saveTrip(Trip(sum, pts))
             RideRepo.alert("Sürüş kaydedildi: %.1f km".format(s.distanceM / 1000))
             Speaker.say("Sürüş kaydedildi. %.1f kilometre".format(s.distanceM / 1000))
@@ -470,7 +481,7 @@ class RideService : Service(), SensorEventListener, LocationListener {
         if (speed > 12f) { if (fastSince == 0L) fastSince = now; stillSince = 0L } else fastSince = 0L
         if (speed < 3f) { if (stillSince == 0L) stillSince = now } else stillSince = 0L
         if (st.autoRecord && !s.recording && fastSince > 0 && now - fastSince > 5000) startRecording(auto = true)
-        if (st.autoRecord && s.recording && stillSince > 0 && now - stillSince > 180_000) stopRecording(save = true)
+        if (st.autoRecord && s.recording && s.destination == null && stillSince > 0 && now - stillSince > 180_000) stopRecording(save = true)
 
         // Mola hatırlatıcısı
         if (s.recording) {
@@ -579,34 +590,128 @@ class RideService : Service(), SensorEventListener, LocationListener {
         if (n % 5 == 0) updateNotification()
     }
 
+    private fun fetchRoute(reason: String?) {
+        val loc = last ?: return
+        val dest = RideRepo.state.value.destination ?: return
+        routeAt = System.currentTimeMillis()
+        routeJob?.cancel()
+        RideRepo.update { it.copy(routeLoading = true) }
+        if (reason != null) Speaker.say(reason)
+        val la = loc.latitude; val lo = loc.longitude
+        val br = if (smoothedSpeed > 10f && loc.hasBearing()) loc.bearing else null
+        routeJob = scope.launch {
+            runCatching { OsmApi.route(la, lo, dest.lat, dest.lon, br) }.onSuccess { r -> setRoute(r) }.onFailure {
+                RideRepo.update { it.copy(routeLoading = false) }
+                if (routePts.isEmpty()) RideRepo.alert("Rota alınamadı, tekrar denenecek", AlertKind.WARN)
+            }
+        }
+    }
+
+    private fun setRoute(r: OsmApi.Route) {
+        routePts = r.points
+        cum = DoubleArray(routePts.size)
+        for (i in 1 until routePts.size) cum[i] = cum[i - 1] + Geo.distanceM(routePts[i - 1].first, routePts[i - 1].second, routePts[i].first, routePts[i].second)
+        steps = r.steps
+        var from = 0
+        stepPts = IntArray(steps.size) { k ->
+            val st = steps[k]
+            var best = from; var bd = Float.MAX_VALUE
+            for (i in from until routePts.size) {
+                val d = Geo.distanceM(st.lat, st.lon, routePts[i].first, routePts[i].second)
+                if (d < bd) { bd = d; best = i }
+                if (bd < 3f && i > best + 5) break
+            }
+            from = best
+            best
+        }
+        posIdx = 0; offCount = 0; announced.clear()
+        routeFetchedRemaining = r.distanceM; routeFetchedDur = r.durationS; distSinceRoute = 0.0
+        RideRepo.update { it.copy(route = r.points, destRemainingM = r.distanceM, destEtaMs = System.currentTimeMillis() + (r.durationS * 1000).toLong(), routeLoading = false) }
+        updateGuide(System.currentTimeMillis(), firstTime = true)
+    }
+
     private fun handleDestination(now: Long) {
         val s = RideRepo.state.value
         val dest = s.destination ?: return
         val loc = last ?: return
         val straight = Geo.distanceM(loc.latitude, loc.longitude, dest.lat, dest.lon).toDouble()
-        if (straight < 60.0 && s.hasFix) {
-            RideRepo.update { it.copy(destination = null, route = emptyList(), destRemainingM = null, destEtaMs = null) }
-            RideRepo.alert("${dest.name}: hedefe ulaştın")
-            Speaker.say("Hedefe ulaştınız")
+        if (straight < 40.0 && s.hasFix) {
+            arrive(dest.name)
             return
         }
-        val needRoute = s.route.isEmpty() || (now - routeAt > 120_000 && s.speedKmh > 5f)
-        if (needRoute && routeJob?.isActive != true && now - routeAt > 20_000) {
-            routeAt = now
-            RideRepo.update { it.copy(routeLoading = it.route.isEmpty()) }
-            val la = loc.latitude; val lo = loc.longitude
-            routeJob = scope.launch {
-                runCatching { OsmApi.route(la, lo, dest.lat, dest.lon) }.onSuccess { r ->
-                    routeFetchedRemaining = r.distanceM; routeFetchedDur = r.durationS; distSinceRoute = 0.0
-                    RideRepo.update { it.copy(route = r.points, destRemainingM = r.distanceM, destEtaMs = System.currentTimeMillis() + (r.durationS * 1000).toLong(), routeLoading = false) }
-                }.onFailure {
-                    RideRepo.update { it.copy(routeLoading = false, destRemainingM = straight * 1.3, destEtaMs = null) }
-                }
+        if (routePts.isEmpty()) {
+            if (routeJob?.isActive != true && now - routeAt > 15_000) fetchRoute(null)
+            return
+        }
+        updateGuide(now, firstTime = false)
+    }
+
+    private fun arrive(name: String) {
+        routeJob?.cancel()
+        routePts = emptyList(); steps = emptyList()
+        RideRepo.update { it.copy(destination = null, route = emptyList(), destRemainingM = null, destEtaMs = null, nav = null, routeLoading = false) }
+        RideRepo.alert("$name: hedefe ulaştın")
+        Speaker.say("Hedefinize ulaştınız")
+    }
+
+    private fun updateGuide(now: Long, firstTime: Boolean) {
+        val loc = last ?: return
+        if (routePts.size < 2) return
+        val s = RideRepo.state.value
+        // En yakın rota noktası (ileriye doğru pencerede)
+        var best = posIdx; var bd = Float.MAX_VALUE
+        val lo = (posIdx - 5).coerceAtLeast(0); val hi = (posIdx + 400).coerceAtMost(routePts.size - 1)
+        for (i in lo..hi) {
+            val d = Geo.distanceM(loc.latitude, loc.longitude, routePts[i].first, routePts[i].second)
+            if (d < bd) { bd = d; best = i }
+        }
+        if (bd > 200f) { // pencere dışında kalmış olabilir: tüm rotada ara
+            for (i in routePts.indices) {
+                val d = Geo.distanceM(loc.latitude, loc.longitude, routePts[i].first, routePts[i].second)
+                if (d < bd) { bd = d; best = i }
             }
-        } else if (routeFetchedRemaining > 0) {
-            val rem = (routeFetchedRemaining - distSinceRoute).coerceAtLeast(straight)
-            val avgMs = if (routeFetchedRemaining > 0) routeFetchedDur / routeFetchedRemaining else 0.06
-            RideRepo.update { it.copy(destRemainingM = rem, destEtaMs = now + (rem * avgMs * 1000).toLong()) }
+        }
+        posIdx = best
+        val off = bd > 60f && s.hasFix
+        offCount = if (off) offCount + 1 else 0
+        if (offCount >= 4 && smoothedSpeed > 5f && routeJob?.isActive != true && now - routeAt > 12_000) {
+            offCount = 0
+            fetchRoute("Rota yeniden hesaplanıyor")
+        }
+        val total = cum.last()
+        val remaining = (total - cum[posIdx]).coerceAtLeast(0.0) + bd.coerceAtMost(80f)
+        val eta = now + (routeFetchedDur * (remaining / total.coerceAtLeast(1.0)) * 1000).toLong()
+
+        // Sıradaki manevra
+        var k = stepPts.indices.firstOrNull { stepPts[it] > posIdx + 1 && steps[it].type != "depart" } ?: (steps.size - 1)
+        if (k < 0) return
+        val st = steps[k]
+        val distTo = (cum[stepPts[k]] - cum[posIdx]).coerceAtLeast(0.0)
+        val nxt = steps.getOrNull(k + 1)
+
+        // Sesli yönlendirme eşikleri
+        if (s.navVoice) {
+            val th = if (smoothedSpeed > 70f) listOf(1500, 600, 200, 0) else listOf(600, 200, 0)
+            val done = announced.getOrPut(k) { mutableSetOf() }
+            if (firstTime && k == stepPts.indices.firstOrNull { steps[it].type != "depart" }) {
+                Speaker.say("Rota hazır, ${NavText.distText(total)}. " + NavText.spoken(distTo, st))
+                th.filter { it >= distTo }.forEach { done.add(it) }
+            } else {
+                val trigger = th.firstOrNull { t -> t !in done && (if (t == 0) distTo <= 35 else distTo <= t && distTo > t * 0.45) }
+                if (trigger != null) {
+                    th.filter { it >= trigger }.forEach { done.add(it) }
+                    Speaker.say(NavText.spoken(distTo, st), force = true)
+                } else th.filter { it > distTo + 50 }.forEach { done.add(it) }
+            }
+        }
+        RideRepo.update {
+            it.copy(
+                destRemainingM = remaining, destEtaMs = eta,
+                nav = NavGuide(
+                    k, distTo, st.type, st.modifier, st.exit, NavText.action(st), NavText.street(st),
+                    nxt?.let { n -> NavText.action(n) }, nxt?.type, nxt?.modifier, off, total,
+                ),
+            )
         }
     }
 
@@ -688,6 +793,17 @@ class RideService : Service(), SensorEventListener, LocationListener {
         }
     }
 
+    private fun startDestination(p: Place, record: Boolean) {
+        routeJob?.cancel()
+        routePts = emptyList(); steps = emptyList(); routeAt = 0L; routeFetchedRemaining = 0.0; distSinceRoute = 0.0
+        RideRepo.update { it.copy(destination = p, route = emptyList(), destRemainingM = null, destEtaMs = null, routeLoading = true, nav = null) }
+        if (record) {
+            tripTitle = p.name
+            if (!RideRepo.state.value.recording) startRecording(auto = false)
+        }
+        fetchRoute(null)
+    }
+
     private fun handleCommand(c: RideRepo.Command) {
         when (c) {
             RideRepo.Command.StartRecording -> startRecording(auto = false)
@@ -726,15 +842,16 @@ class RideService : Service(), SensorEventListener, LocationListener {
             }
             RideRepo.Command.StopLaps -> RideRepo.update { it.copy(lapLine = null) }
             RideRepo.Command.ResetG -> RideRepo.update { it.copy(maxAccelG = 0f, maxBrakeG = 0f, maxLatG = 0f) }
-            is RideRepo.Command.SetDestination -> {
-                routeAt = 0L; routeFetchedRemaining = 0.0; distSinceRoute = 0.0
-                routeJob?.cancel()
-                RideRepo.update { it.copy(destination = c.place, route = emptyList(), destRemainingM = null, destEtaMs = null, routeLoading = true) }
-            }
+            is RideRepo.Command.SetDestination -> startDestination(c.place, record = false)
+            is RideRepo.Command.StartNav -> startDestination(c.place, record = true)
             RideRepo.Command.ClearDestination -> {
                 routeJob?.cancel()
-                RideRepo.update { it.copy(destination = null, route = emptyList(), destRemainingM = null, destEtaMs = null, routeLoading = false) }
+                routePts = emptyList(); steps = emptyList()
+                RideRepo.update { it.copy(destination = null, route = emptyList(), destRemainingM = null, destEtaMs = null, routeLoading = false, nav = null) }
+                Speaker.say("Navigasyon sonlandırıldı")
             }
+            RideRepo.Command.ToggleNavVoice -> RideRepo.update { it.copy(navVoice = !it.navVoice) }
+            RideRepo.Command.Reroute -> fetchRoute("Rota yeniden hesaplanıyor")
         }
     }
 }

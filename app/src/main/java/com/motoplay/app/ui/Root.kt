@@ -20,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.border
 import androidx.compose.ui.input.pointer.pointerInput
@@ -113,6 +115,7 @@ fun MotoPlayRoot(voiceText: MutableState<String?>, onVoice: () -> Unit, onOnboar
                     }
                 }
                 AlertBanner(Modifier.align(Alignment.TopCenter))
+                NotifBanner(Modifier.align(Alignment.TopEnd))
                 CallOverlay()
                 CrashOverlay()
                 AnimatedVisibility(splash, enter = fadeIn(), exit = fadeOut(tween(500))) { Splash() }
@@ -138,7 +141,12 @@ private fun ScreenFor(s: Screen) {
         Screen.Themes -> ThemesScreen()
         Screen.Layout -> LayoutScreen()
         Screen.Settings -> SettingsScreen()
-        Screen.Bike -> BikeScreen()
+        Screen.Bike -> BikeProfileScreen()
+        Screen.BikeEdit -> BikeEditScreen()
+        Screen.Drive -> DriveScreen()
+        Screen.Weather -> WeatherScreen()
+        Screen.Notifications -> NotificationsScreen()
+        Screen.NotifApps -> NotifAppsScreen()
         Screen.Hud -> HudScreen()
         Screen.Permissions -> PermissionsScreen(onboarding = false) { a.back() }
         Screen.Performance -> PerformanceScreen()
@@ -159,6 +167,8 @@ private fun Splash() {
     BoxWithConstraints(Modifier.fillMaxSize().blockTouches().background(Color.Black), contentAlignment = Alignment.Center) {
         val side = minOf(maxWidth, maxHeight) * 0.82f
         Image(painterResource(R.drawable.motoplay_logo), "MotoPlay", modifier = Modifier.size(side).graphicsLayer { scaleX = sc.value; scaleY = sc.value })
+        Text("MGLabs by Mahsun", color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 44.dp))
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp).width(160.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.12f))) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(prog.value).background(Color(0xFFFF2B2B)))
         }
@@ -192,6 +202,43 @@ private fun AlertBanner(modifier: Modifier) {
             Text(a.text, color = if (a.kind == AlertKind.DANGER) Color.White else p.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
     }
+}
+
+@Composable
+private fun NotifBanner(modifier: Modifier) {
+    val ctx = LocalContext.current
+    val p = LocalPalette.current
+    val n by com.motoplay.app.media.NotifHub.banner.collectAsState()
+    var reply by remember { mutableStateOf<com.motoplay.app.media.InAppNotif?>(null) }
+    LaunchedEffect(n?.key, n?.time) { if (n != null) { delay(8000); com.motoplay.app.media.NotifHub.dismissBanner() } }
+    AnimatedVisibility(n != null, modifier = modifier.padding(top = 60.dp, end = 12.dp), enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
+        val item = n ?: return@AnimatedVisibility
+        val ic = remember(item.pkg) { com.motoplay.app.media.NotifHub.icon(ctx, item.pkg) }
+        Column(
+            Modifier.widthIn(max = 420.dp).clip(RoundedCornerShape(24.dp)).background(p.surface2.copy(alpha = 0.98f))
+                .border(1.dp, p.stroke, RoundedCornerShape(24.dp)).clickable { com.motoplay.app.media.NotifHub.open(ctx, item) }.padding(14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (ic != null) Image(ic.asImageBitmap(), null, Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(item.appName.uppercase(), color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Text(item.title, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(item.text, color = p.text.copy(alpha = 0.85f), fontSize = 14.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+                Box(Modifier.size(36.dp).clip(CircleShape).clickable { com.motoplay.app.media.NotifHub.dismissBanner() }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Close, null, tint = p.muted)
+                }
+            }
+            if (item.replyAction != null) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton("Motordayım", Icons.AutoMirrored.Filled.Send, height = 44.dp, filled = false) {
+                    com.motoplay.app.media.NotifHub.reply(ctx, item, "Şu an motordayım, sonra dönerim 🏍️")
+                }
+                BigButton("Yanıtla", Icons.Filled.Reply, height = 44.dp) { reply = item }
+            }
+        }
+    }
+    reply?.let { QuickReplyDialog(it) { reply = null } }
 }
 
 @Composable
@@ -272,8 +319,10 @@ fun handleVoice(ctx: Context, raw: String, a: AppActions, pageTypes: List<List<W
         has("oynat", "devam", "müziği aç", "çal") -> { MediaHub.play(ctx); "Müzik çalıyor" }
         has("sesi aç", "sesi artır", "sesi yükselt") -> { repeat(2) { MediaHub.volume(ctx, true) }; "Ses açıldı" }
         has("sesi kıs", "sesi azalt") -> { repeat(2) { MediaHub.volume(ctx, false) }; "Ses kısıldı" }
-        has("eve git", "eve götür", "eve dön") && st.home != null -> { Nav.navigate(ctx, st.home.lat, st.home.lon); "Eve rota oluşturuluyor" }
-        has("işe git", "işe götür") && st.work != null -> { Nav.navigate(ctx, st.work.lat, st.work.lon); "İşe rota oluşturuluyor" }
+        has("eve git", "eve götür", "eve dön") && st.home != null -> { RideRepo.send(RideRepo.Command.StartNav(st.home)); a.open(Screen.Drive); "Eve rota oluşturuluyor" }
+        has("işe git", "işe götür") && st.work != null -> { RideRepo.send(RideRepo.Command.StartNav(st.work)); a.open(Screen.Drive); "İşe rota oluşturuluyor" }
+        has("navigasyonu bitir", "rotayı iptal", "navigasyonu kapat") -> { RideRepo.send(RideRepo.Command.ClearDestination); "Navigasyon bitirildi" }
+        has("bildirim") -> { a.open(Screen.Notifications); "Bildirimler" }
         has("benzin", "yakıt istasyon", "akaryakıt") -> { a.open(Screen.Nearby(OsmApi.PoiKind.FUEL)); "Yakındaki benzinlikler" }
         has("park") && has("kaydet") -> { RideRepo.send(RideRepo.Command.SaveParking); "Park yeri kaydediliyor" }
         has("park") -> { st.parked?.let { Nav.navigate(ctx, it.lat, it.lon, walking = true); "Park yerine yol tarifi" } ?: "Kayıtlı park yeri yok" }
@@ -287,7 +336,7 @@ fun handleVoice(ctx: Context, raw: String, a: AppActions, pageTypes: List<List<W
         has("panel", "ana sayfa", "ana ekran") -> { a.goPage(0); "Ana panel" }
         has("hızım", "hız kaç", "kaç gidiyorum") -> "Hızınız saatte ${s.speedKmh.roundToInt()} kilometre" + (s.speedLimit?.let { ", sınır $it" } ?: "")
         has("saat") -> "Saat " + SimpleDateFormat("HH:mm", Locale("tr")).format(Date())
-        has("hava") -> s.weather?.let { "Hava ${OsmApi.weatherText(it.code)}, ${it.tempC.roundToInt()} derece" } ?: "Hava bilgisi henüz yok"
+        has("hava") -> s.weather?.let { "Hava ${OsmApi.weatherText(it.code)}, ${it.tempC.roundToInt()} derece, hissedilen ${it.feelsC.roundToInt()}. Yağış ihtimali yüzde ${it.rainProb}. ${it.rideText}" } ?: "Hava bilgisi henüz yok"
         has("menzil", "ne kadar yakıt") -> "Yakıt ekranını açıyorum".also { a.open(Screen.Fuel) }
         has("konum paylaş", "konumumu") -> {
             if (s.lat.isNaN()) "Konum henüz yok" else { Nav.share(ctx, "Konumum: " + Geo.mapsLink(s.lat, s.lon)); "Konum paylaşılıyor" }

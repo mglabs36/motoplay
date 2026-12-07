@@ -34,7 +34,50 @@ enum class WidgetType(val title: String, val sizes: List<Pair<Int, Int>>) {
     GFORCE("G-kuvveti", listOf(1 to 1, 2 to 2, 2 to 1)),
     LAP_TIMER("Tur zamanlayıcı", listOf(2 to 1, 2 to 2)),
     NAV_ETA("Rota / varış", listOf(2 to 1, 4 to 1, 2 to 2)),
-    SUN("Gün ışığı", listOf(1 to 1));
+    SUN("Gün ışığı", listOf(1 to 1)),
+    NOTIFICATIONS("Bildirimler", listOf(2 to 1, 2 to 2, 4 to 1));
+
+    val category: String get() = when (this) {
+        SPEED, LEAN, MAX_LEAN, GFORCE, ZERO_TO_100, LAP_TIMER, MAX_SPEED, AVG_SPEED -> "Sürüş"
+        MAP, NAV_ETA, NAV_SHORTCUTS, SPEED_LIMIT, COMPASS, ALTITUDE, PARK -> "Navigasyon"
+        MUSIC, CONTACTS, NOTIFICATIONS -> "Medya ve iletişim"
+        FUEL, MAINTENANCE, ODOMETER, TRIP_METER, RECORD, RIDE_TIME, DISTANCE -> "Motor ve kayıt"
+        WEATHER, SUN, CLOCK, BATTERY -> "Bilgi"
+        SOS -> "Güvenlik"
+    }
+
+    val desc: String get() = when (this) {
+        SPEED -> "GPS hızı: analog, dijital ya da bar gösterge"
+        LEAN -> "Anlık yatış açısı ve oturum rekoru"
+        MAX_LEAN -> "Sol ve sağ maksimum yatış"
+        MUSIC -> "Çalan şarkı, kapak ve kontroller"
+        MAP -> "Canlı harita, rota ve sıradaki dönüş"
+        CLOCK -> "Büyük saat ve tarih"
+        WEATHER -> "Sıcaklık, rüzgar, yağış ihtimali"
+        BATTERY -> "Telefon pili"
+        RIDE_TIME -> "Kayıt süresi ve hareket süresi"
+        DISTANCE -> "Bu sürüşte gidilen mesafe"
+        AVG_SPEED -> "Bu sürüşteki ortalama hız"
+        MAX_SPEED -> "Bu sürüşteki en yüksek hız"
+        SPEED_LIMIT -> "Yolun hız sınırı ve kamera uyarısı"
+        COMPASS -> "Gidiş yönü"
+        ALTITUDE -> "Deniz seviyesinden yükseklik"
+        ZERO_TO_100 -> "0-100 km/sa hızlanma ölçümü"
+        NAV_SHORTCUTS -> "Ev, iş, benzinlik, arama"
+        PARK -> "Park yerine yürüyüş tarifi"
+        FUEL -> "Kalan menzil ve tüketim"
+        MAINTENANCE -> "Yaklaşan bakım kalemi"
+        CONTACTS -> "Tek dokunuşla arama"
+        RECORD -> "Sürüş kaydını başlat / bitir"
+        SOS -> "Acil durum ekranı"
+        TRIP_METER -> "Sıfırlanabilir Trip A ve B"
+        ODOMETER -> "Motorun kilometre sayacı"
+        GFORCE -> "Fren, gaz ve viraj G-kuvveti"
+        LAP_TIMER -> "Pist turu zamanlayıcı"
+        NAV_ETA -> "Hedef, kalan km, varış saati"
+        SUN -> "Gün batımına kalan süre"
+        NOTIFICATIONS -> "WhatsApp, Telegram vb. son bildirimler"
+    }
 }
 
 data class WidgetItem(val id: String = newId(), val type: WidgetType, val w: Int, val h: Int)
@@ -125,6 +168,14 @@ data class AppSettings(
     val sunMode: Boolean = false,
     val rainAlerts: Boolean = true,
     val haptics: Boolean = true,
+    // v3
+    val notifEnabled: Boolean = true,
+    val notifApps: List<String> = com.motoplay.app.media.NotifHub.suggested,
+    val notifRead: Boolean = false,
+    val notifReadAlways: Boolean = false,
+    val autoLandscapeLock: Boolean = true,
+    val orientationLock: Int = 0,
+    val navVoiceDefault: Boolean = true,
 )
 
 data class FuelEntry(
@@ -159,6 +210,7 @@ data class TripSummary(
     val maxLeanRight: Float,
     val corners: Int,
     val best0100Ms: Long,
+    val title: String = "",
 )
 
 data class Trip(val summary: TripSummary, val points: List<TripPoint>)

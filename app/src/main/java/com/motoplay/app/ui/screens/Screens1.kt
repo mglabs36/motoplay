@@ -79,6 +79,8 @@ fun AppsScreen() {
         Tile("Navigasyon", Icons.Filled.Navigation, Color(0xFF2F80ED)) { a.open(Screen.Navigation) },
         Tile("Yakındakiler", Icons.Filled.LocalGasStation, Color(0xFF00B894)) { a.open(Screen.Nearby()) },
         Tile("Müzik", Icons.Filled.MusicNote, Color(0xFFFF2D55)) { a.open(Screen.Music) },
+        Tile("Bildirimler", Icons.Filled.Notifications, Color(0xFFFF9500)) { a.open(Screen.Notifications) },
+        Tile("Hava durumu", Icons.Filled.WbSunny, Color(0xFF0A84FF)) { a.open(Screen.Weather) },
         Tile("Sürüşlerim", Icons.Filled.Timeline, Color(0xFF5856D6)) { a.open(Screen.Trips) },
         Tile("Performans", Icons.Filled.Speed, Color(0xFFFF6A00)) { a.open(Screen.Performance) },
         Tile("HUD modu", Icons.Filled.Flip, Color(0xFF00C7BE)) { a.open(Screen.Hud) },
@@ -101,15 +103,17 @@ fun AppsScreen() {
         Tile("Hızlı ayarlar", Icons.Filled.Tune, Color(0xFFFF9F0A)) { a.open(Screen.Quick) },
         Tile("Yedekleme", Icons.Filled.Backup, Color(0xFF32D74B)) { a.open(Screen.Backup) },
         Tile("Ayarlar", Icons.Filled.Settings, Color(0xFF636366)) { a.open(Screen.Settings) },
+        Tile("Hakkında", Icons.Filled.Info, Color(0xFF8E8E93)) { a.open(Screen.About) },
     )
     ScreenScaffold("Uygulamalar", onBack = a.back, scroll = false, maxWidth = 1200.dp) {
         LazyVerticalGrid(GridCells.Adaptive(118.dp), verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
             items(tiles) { t ->
-                Column(Modifier.pressable { t.act() }.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     val c = t.color ?: p.accent
-                    Box(Modifier.size(76.dp).clip(RoundedCornerShape(22.dp)).background(Brush.verticalGradient(listOf(lerpColor(c, Color.White, 0.12f), lerpColor(c, Color.Black, 0.22f)))),
-                        contentAlignment = Alignment.Center) {
+                    Key3D(Modifier.size(80.dp), shape = RoundedCornerShape(22.dp),
+                        face = Brush.verticalGradient(listOf(lerpColor(c, Color.White, 0.15f), lerpColor(c, Color.Black, 0.12f))),
+                        side = lerpColor(c, Color.Black, 0.55f), depth = 5.dp, fill = true, onClick = t.act) {
                         Icon(t.icon, null, tint = Color.White, modifier = Modifier.size(40.dp))
                     }
                     Spacer(Modifier.height(8.dp))
@@ -179,7 +183,7 @@ fun NavigationScreen() {
             }
             s.destination?.let { d ->
                 item {
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.accent.copy(alpha = 0.14f)).border(1.dp, p.accent.copy(alpha = 0.5f), RoundedCornerShape(18.dp)).padding(12.dp),
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.accent.copy(alpha = 0.14f)).border(1.dp, p.accent.copy(alpha = 0.5f), RoundedCornerShape(18.dp)).clickable { a.open(Screen.Drive) }.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         IconTile(Icons.Filled.Flag)
                         Spacer(Modifier.width(12.dp))
@@ -210,15 +214,15 @@ fun NavigationScreen() {
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            BigButton("Panelde takip", Icons.Filled.Flag, Modifier.weight(1f), height = 52.dp) {
-                                RideRepo.send(RideRepo.Command.SetDestination(Place(sel.name.split(",").first(), sel.lat, sel.lon)))
-                                ctx.toast("Rota panele eklendi"); a.back()
+                            BigButton("Başlat", Icons.Filled.Navigation, Modifier.weight(1.4f), height = 58.dp, color = Color(0xFF1E8E3E)) {
+                                RideRepo.send(RideRepo.Command.StartNav(Place(sel.name.split(",").first(), sel.lat, sel.lon)))
+                                a.back(); a.open(Screen.Drive)
                             }
-                            BigButton("Sesli yol tarifi", Icons.Filled.Navigation, Modifier.weight(1f), height = 52.dp, filled = false) {
-                                RideRepo.send(RideRepo.Command.SetDestination(Place(sel.name.split(",").first(), sel.lat, sel.lon)))
+                            BigButton("Google", Icons.Filled.Map, Modifier.weight(1f), height = 58.dp, filled = false) {
                                 Nav.navigate(ctx, sel.lat, sel.lon)
                             }
                         }
+                        Text("Başlat: MotoPlay içinde sesli, adım adım yol tarifi; rota ve mesafe sürüşlerine kaydedilir.", color = p.muted, fontSize = 12.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BigButton("Ev", Icons.Filled.Home, Modifier.weight(1f), filled = false, height = 46.dp) {
                                 Store.updateSettings { it.copy(home = Place("Ev", sel.lat, sel.lon)) }; ctx.toast("Ev kaydedildi")
@@ -237,11 +241,11 @@ fun NavigationScreen() {
             item { SectionTitle("KISAYOLLAR") }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BigButton("Ev", Icons.Filled.Home, Modifier.weight(1f)) {
-                        st.home?.let { Nav.navigate(ctx, it.lat, it.lon) } ?: ctx.toast("Önce bir adres arayıp \"Ev yap\" de")
+                    BigButton("Eve git", Icons.Filled.Home, Modifier.weight(1f)) {
+                        st.home?.let { RideRepo.send(RideRepo.Command.StartNav(it)); a.back(); a.open(Screen.Drive) } ?: ctx.toast("Önce bir adres arayıp Ev olarak kaydet")
                     }
-                    BigButton("İş", Icons.Filled.Work, Modifier.weight(1f)) {
-                        st.work?.let { Nav.navigate(ctx, it.lat, it.lon) } ?: ctx.toast("Önce bir adres arayıp \"İş yap\" de")
+                    BigButton("İşe git", Icons.Filled.Work, Modifier.weight(1f)) {
+                        st.work?.let { RideRepo.send(RideRepo.Command.StartNav(it)); a.back(); a.open(Screen.Drive) } ?: ctx.toast("Önce bir adres arayıp İş olarak kaydet")
                     }
                 }
             }
@@ -255,11 +259,12 @@ fun NavigationScreen() {
             }
             if (st.savedPlaces.isNotEmpty()) item { SectionTitle("FAVORİ YERLER") }
             items(st.savedPlaces) { pl ->
-                SettingRow(pl.name, if (!s.lat.isNaN()) Fmt.km(Geo.distanceM(s.lat, s.lon, pl.lat, pl.lon).toDouble()) else null, Icons.Filled.Star, onClick = { Nav.navigate(ctx, pl.lat, pl.lon) }) {
+                SettingRow(pl.name, if (!s.lat.isNaN()) Fmt.km(Geo.distanceM(s.lat, s.lon, pl.lat, pl.lon).toDouble()) else null, Icons.Filled.Star,
+                    onClick = { RideRepo.send(RideRepo.Command.StartNav(pl)); a.back(); a.open(Screen.Drive) }) {
                     IconButton(onClick = { Store.updateSettings { it.copy(savedPlaces = it.savedPlaces - pl) } }) { Icon(Icons.Filled.Delete, "Sil", tint = p.muted) }
                 }
             }
-            item { Text("Rota, seçtiğin navigasyon uygulamasında (Ayarlar) motosiklet modunda açılır.", color = p.muted, fontSize = 12.sp) }
+            item { Text("Rotalar OSRM ile hesaplanır. İstersen Google düğmesiyle harita uygulamanda da açabilirsin.", color = p.muted, fontSize = 12.sp) }
         }
     }
     ScreenScaffold("Navigasyon", onBack = a.back, scroll = false) {
@@ -282,83 +287,35 @@ fun NearbyScreen(initial: OsmApi.PoiKind) {
     var list by remember { mutableStateOf<List<Poi>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val hasLoc = !s.lat.isNaN()
-    LaunchedEffect(kind, hasLoc) {
+    var retry by remember { mutableIntStateOf(0) }
+    LaunchedEffect(kind, hasLoc, retry) {
         if (!hasLoc) return@LaunchedEffect
         list = null; error = null
         val r = runCatching { OsmApi.nearby(s.lat, s.lon, kind) }
         list = r.getOrNull() ?: emptyList()
-        if (r.isFailure) error = "Bağlantı hatası, tekrar dene"
+        if (r.isFailure) error = "Harita sunucularına ulaşılamadı. İnterneti kontrol edip tekrar dene."
     }
     ScreenScaffold("Yakındakiler", onBack = a.back) {
         ChoiceRow("Ne arıyorsun?", OsmApi.PoiKind.entries.toList(), kind, { it.label }) { kind = it }
         when {
             !hasLoc -> EmptyHint("Konum bekleniyor…")
             list == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            error != null -> EmptyHint(error!!)
+            error != null -> {
+                EmptyHint(error!!, Icons.Filled.CloudOff)
+                BigButton("Tekrar dene", Icons.Filled.Refresh, Modifier.fillMaxWidth(), filled = false) { retry++ }
+            }
             list!!.isEmpty() -> EmptyHint("6 km içinde ${kind.label.lowercase()} bulunamadı")
             else -> list!!.take(30).forEach { poi ->
-                SettingRow(poi.name, Fmt.km(poi.distanceM.toDouble()), Icons.Filled.Place, onClick = { Nav.navigate(ctx, poi.lat, poi.lon) }) {
-                    RoundIconButton(Icons.Filled.Navigation, size = 52.dp, filled = true) { Nav.navigate(ctx, poi.lat, poi.lon) }
+                SettingRow(poi.name, Fmt.km(poi.distanceM.toDouble()), Icons.Filled.Place, onClick = {
+                    RideRepo.send(RideRepo.Command.StartNav(Place(poi.name, poi.lat, poi.lon))); a.back(); a.open(Screen.Drive)
+                }) {
+                    RoundIconButton(Icons.Filled.Navigation, size = 52.dp, filled = true) {
+                        RideRepo.send(RideRepo.Command.StartNav(Place(poi.name, poi.lat, poi.lon))); a.back(); a.open(Screen.Drive)
+                    }
                 }
             }
         }
         Text("Veriler OpenStreetMap'ten gelir.", color = p.muted, fontSize = 12.sp)
-    }
-}
-
-// ------------------------------------------------------------------ Müzik
-@Composable
-fun MusicScreen() {
-    val a = LocalActions.current
-    val ctx = LocalContext.current
-    val p = LocalPalette.current
-    val np by MediaHub.now.collectAsState()
-    val access by MediaHub.access.collectAsState()
-    val pos by produceState(np.livePosition(), np) { while (true) { value = np.livePosition(); delay(500) } }
-    val apps = remember {
-        listOf(
-            "Spotify" to "com.spotify.music", "YouTube Music" to "com.google.android.apps.youtube.music",
-            "Apple Music" to "com.apple.android.music", "Deezer" to "deezer.android.app", "Fizy" to "com.turkcell.gncplay",
-            "Podcast" to "com.google.android.apps.podcasts", "Radyo (TuneIn)" to "tunein.player", "Muud" to "com.avea.muud",
-        ).filter { ctx.packageManager.getLaunchIntentForPackage(it.second) != null }
-    }
-    ScreenScaffold("Müzik", onBack = a.back) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(180.dp).clip(RoundedCornerShape(24.dp)).background(p.surface2), contentAlignment = Alignment.Center) {
-                val art = np.art
-                if (art != null) Image(art.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                else Icon(Icons.Filled.MusicNote, null, tint = p.muted, modifier = Modifier.size(80.dp))
-            }
-            Spacer(Modifier.width(18.dp))
-            Column(Modifier.weight(1f)) {
-                Text(if (np.hasMedia) np.title else "Müzik çalmıyor", color = p.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(np.artist, color = p.muted, fontSize = 18.sp, maxLines = 1)
-                if (np.album.isNotBlank()) Text(np.album, color = p.muted, fontSize = 14.sp, maxLines = 1)
-                if (np.appName.isNotBlank()) Text(np.appName, color = p.accent, fontSize = 14.sp, modifier = Modifier.clickable { Nav.openApp(ctx, np.pkg) })
-            }
-        }
-        if (np.durationMs > 0) {
-            Slider(value = (pos.toFloat() / np.durationMs).coerceIn(0f, 1f), onValueChange = { MediaHub.seekTo((it * np.durationMs).toLong()) })
-            Row { Text(Fmt.duration(pos), color = p.muted, modifier = Modifier.weight(1f)); Text(Fmt.duration(np.durationMs), color = p.muted) }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            RoundIconButton(Icons.AutoMirrored.Filled.VolumeDown, size = 64.dp) { MediaHub.volume(ctx, false) }
-            RoundIconButton(Icons.Filled.SkipPrevious, size = 80.dp) { MediaHub.prev(ctx) }
-            RoundIconButton(if (np.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, size = 100.dp, filled = true) { MediaHub.playPause(ctx) }
-            RoundIconButton(Icons.Filled.SkipNext, size = 80.dp) { MediaHub.next(ctx) }
-            RoundIconButton(Icons.AutoMirrored.Filled.VolumeUp, size = 64.dp) { MediaHub.volume(ctx, true) }
-        }
-        if (!access) {
-            SettingRow("Bildirim erişimi ver", "Şarkı adı, kapak ve tam kontrol için gerekli. Ayarlarda MotoPlay'i aç.", Icons.Filled.NotificationsActive, onClick = {
-                ctx.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
-            })
-        }
-        if (apps.isNotEmpty()) {
-            SectionTitle("MÜZİK UYGULAMALARI")
-            FlowRowCompat(spacing = 10.dp) {
-                apps.forEach { (name, pkg) -> BigButton(name, Icons.Filled.LibraryMusic, filled = false, height = 56.dp) { Nav.openApp(ctx, pkg) } }
-            }
-        }
     }
 }
 
@@ -389,7 +346,7 @@ fun TripsScreen() {
         SectionTitle("TÜM SÜRÜŞLER")
         if (trips.isEmpty()) EmptyHint("Henüz sürüş yok. 12 km/sa üstüne çıkınca kayıt otomatik başlar.")
         trips.forEach { t ->
-            SettingRow(Fmt.date(t.start), "%.1f km • %s • maks %d km/sa".format(t.distanceM / 1000, Fmt.duration(t.movingMs), t.maxSpeed.roundToInt()),
+            SettingRow(if (t.title.isNotBlank()) "→ ${t.title}" else Fmt.date(t.start), (if (t.title.isNotBlank()) Fmt.date(t.start) + " • " else "") + "%.1f km • %s • maks %d km/sa".format(t.distanceM / 1000, Fmt.duration(t.movingMs), t.maxSpeed.roundToInt()),
                 Icons.Filled.Route, onClick = { a.open(Screen.TripDetail(t.id)) }) {
                 Icon(Icons.Filled.ChevronRight, null, tint = p.muted)
             }
@@ -434,7 +391,7 @@ fun TripDetailScreen(id: String) {
     var confirmDelete by remember { mutableStateOf(false) }
     if (trip == null) { ScreenScaffold("Sürüş", onBack = a.back) { EmptyHint("Sürüş bulunamadı") }; return }
     val sm = trip.summary
-    ScreenScaffold(Fmt.date(sm.start), onBack = a.back, actions = {
+    ScreenScaffold(if (sm.title.isNotBlank()) "→ ${sm.title}" else Fmt.date(sm.start), onBack = a.back, subtitle = if (sm.title.isNotBlank()) Fmt.date(sm.start) else null, actions = {
         RoundIconButton(Icons.Filled.Share, size = 52.dp) { shareGpx(ctx, trip) }
         Spacer(Modifier.width(8.dp))
         RoundIconButton(Icons.Filled.Delete, size = 52.dp, tint = p.danger) { confirmDelete = true }

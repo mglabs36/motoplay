@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -77,7 +78,12 @@ class ScreenshotTest {
                 altitudeM = 112.0, leanDeg = -23f, sessionMaxLeft = 41f, sessionMaxRight = 38f,
                 recording = true, recordStart = now - 47 * 60_000, movingMs = 41 * 60_000, distanceM = 38_400.0, maxSpeed = 142f, corners = 57,
                 speedLimit = 90, weather = Weather(14.5f, 2, 12f, now, rainProb = 20, sunrise = "07:41", sunset = "16:39",
-                    sunriseMs = now - 6 * 3_600_000L, sunsetMs = now + 2 * 3_600_000L + 1_200_000L), zeroBestMs = 4320,
+                    sunriseMs = now - 6 * 3_600_000L, sunsetMs = now + 2 * 3_600_000L + 1_200_000L,
+                    feelsC = 12.8f, humidity = 68, windDir = 210, gustKmh = 31f, pressure = 1016f, uv = 2f, visibilityKm = 24f,
+                    hourly = (0 until 24).map { i -> com.motoplay.app.ride.HourWx(now + i * 3_600_000L, 14.5f - i * 0.3f, if (i in 6..9) 61 else 2, if (i in 6..9) 70 else 10, 12f + i % 5) },
+                    daily = (0 until 7).map { i -> com.motoplay.app.ride.DayWx(now + i * 86_400_000L, listOf(2, 3, 61, 0, 1, 80, 2)[i], 16f + i % 3, 9f - i % 2, listOf(10, 20, 80, 5, 10, 60, 15)[i], 18f + i, 3f, "07:4$i", "16:3$i") }),
+                zeroBestMs = 4320,
+                nav = com.motoplay.app.ride.NavGuide(3, 320.0, "turn", "right", null, "Sağa dönün", "Büyükdere Caddesi", "Dönel kavşaktan 2. çıkıştan çıkın", "roundabout", "right", false, 27400.0),
                 gLat = 0.42f, gLong = -0.31f, gTrail = (0 until 25).map { i -> (0.5f * kotlin.math.sin(i / 4f)) to (0.4f * kotlin.math.cos(i / 5f)) },
                 maxAccelG = 0.48f, maxBrakeG = 0.86f, maxLatG = 0.92f,
                 lapLine = Place("Başlangıç", 41.04, 29.0), lapStart = now - 52_340, laps = listOf(98_420L, 95_310L, 96_870L),
@@ -85,6 +91,7 @@ class ScreenshotTest {
                 route = (0 until 40).map { i -> (41.0438 + i * 0.005) to (29.0094 + kotlin.math.sin(i / 6.0) * 0.01) },
             )
         }
+        com.motoplay.app.media.NotifHub.preview(sampleNotifs(), showBanner = false)
         MediaHub.preview(NowPlaying(title = "Highway Star", artist = "Deep Purple", album = "Machine Head", playing = true,
             durationMs = 370_000, positionMs = 125_000, appName = "Spotify", pkg = "com.spotify.music"))
     }
@@ -154,7 +161,7 @@ class ScreenshotTest {
     @Test fun s08_temalar() = show("17_temalar") { ThemesScreen() }
     @Test fun s09_duzen() = show("18_duzen") { LayoutScreen() }
     @Test fun s10_ayarlar() = show("19_ayarlar") { SettingsScreen() }
-    @Test fun s11_motorum() = show("20_motorum") { BikeScreen() }
+    @Test fun s11_motorum() = show("20_motorum") { BikeProfileScreen() }
     @Test fun s12_performans() = show("21_performans") { PerformanceScreen() }
     @Test fun s13_hud() = show("22_hud") { HudScreen() }
     @Test fun s14_navigasyon() = show("23_navigasyon") { NavigationScreen() }
@@ -181,6 +188,36 @@ class ScreenshotTest {
         root("08_pist_profili")
         Store.updateSettings { it.copy(activeProfileId = id) }
     }
+
+    @Test fun s22_navigasyon_surus() = show("31_navigasyon_surus") { DriveScreen() }
+    @Test fun s23_hava() = show("32_hava") { WeatherScreen() }
+    @Test fun s24_bildirimler() = show("33_bildirimler") { NotificationsScreen() }
+    @Test fun s25_hakkinda() = show("34_hakkinda") { AboutScreen() }
+    @Test fun s26_motor_duzenle() = show("35_motor_duzenle") { BikeEditScreen() }
+
+    @Config(qualifiers = "w412dp-h892dp-port-xhdpi")
+    @Test fun s27_muzik_dikey() = show("36_muzik_dikey") { MusicScreen() }
+
+    @Config(qualifiers = "w412dp-h892dp-port-xhdpi")
+    @Test fun s28_navigasyon_dikey() = show("37_navigasyon_surus_dikey") { DriveScreen() }
+
+    @Test fun s29_kart_galerisi() = show("38_duzenleme_bos_hucre") {
+        val ps = androidx.compose.foundation.pager.rememberPagerState { Store.activeProfile.pages.size }
+        LaunchedEffect(Unit) { ps.scrollToPage(Store.activeProfile.pages.size - 1) }
+        DashboardScreen(ps, true) {}
+    }
+
+    @Test fun p09_bildirim_banner() {
+        com.motoplay.app.media.NotifHub.preview(sampleNotifs(), showBanner = true)
+        root("09_bildirim_banner")
+        com.motoplay.app.media.NotifHub.preview(sampleNotifs(), showBanner = false)
+    }
+
+    private fun sampleNotifs() = listOf(
+        com.motoplay.app.media.InAppNotif("k1", "com.whatsapp", "WhatsApp", "Ayşe", "Akşam yemeğe geliyor musun? 🍝", System.currentTimeMillis() - 60_000, null, null),
+        com.motoplay.app.media.InAppNotif("k2", "org.telegram.messenger", "Telegram", "Moto Grup", "Cumartesi 09:00 Kilyos sürüşü, katılan?", System.currentTimeMillis() - 600_000, null, null),
+        com.motoplay.app.media.InAppNotif("k3", "com.google.android.gm", "Gmail", "Sigorta", "Poliçe yenileme hatırlatması", System.currentTimeMillis() - 3_600_000, null, null),
+    )
 
     @Test fun s16_kaza() {
         RideRepo.update { it.copy(crashCountdown = 23) }
