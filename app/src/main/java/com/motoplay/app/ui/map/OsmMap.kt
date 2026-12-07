@@ -41,6 +41,7 @@ class MapHandle(val view: MotoMapView) {
     var lastFollow = 0L
     var iconColor = 0
     var markersKey: List<Place>? = null
+    var routeKey: List<TripPoint>? = null
 }
 
 /**
@@ -62,6 +63,7 @@ fun OsmMap(
     markers: List<Place> = emptyList(),
     route: List<TripPoint>? = null,
     onMarkerClick: ((Place) -> Unit)? = null,
+    fitRoute: Boolean = true,
 ) {
     val ctx = LocalContext.current
     val handle = remember {
@@ -122,19 +124,25 @@ fun OsmMap(
         }
         }
 
-        // Rota
-        if (route != null && route.size > 1 && handle.route == null) {
-            val line = Polyline(mv).apply {
-                setPoints(route.map { GeoPoint(it.lat, it.lon) })
-                outlinePaint.color = accent.toArgb()
-                outlinePaint.strokeWidth = 12f
-            }
-            handle.route = line
-            mv.overlays.add(0, line)
-            if (!handle.fitted) {
-                handle.fitted = true
-                val box = BoundingBox.fromGeoPoints(route.map { GeoPoint(it.lat, it.lon) })
-                mv.post { runCatching { mv.zoomToBoundingBox(box.increaseByScale(1.2f), false) } }
+        // Rota (liste değişince yeniden çiz)
+        if (handle.routeKey != route) {
+            handle.routeKey = route
+            handle.route?.let { mv.overlays.remove(it) }
+            handle.route = null
+            if (route != null && route.size > 1) {
+                val line = Polyline(mv).apply {
+                    setPoints(route.map { GeoPoint(it.lat, it.lon) })
+                    outlinePaint.color = accent.toArgb()
+                    outlinePaint.strokeWidth = 14f
+                    outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
+                }
+                handle.route = line
+                mv.overlays.add(0, line)
+                if (fitRoute && !handle.fitted) {
+                    handle.fitted = true
+                    val box = BoundingBox.fromGeoPoints(route.map { GeoPoint(it.lat, it.lon) })
+                    mv.post { runCatching { mv.zoomToBoundingBox(box.increaseByScale(1.25f), false) } }
+                }
             }
         }
         mv.invalidate()

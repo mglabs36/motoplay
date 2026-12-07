@@ -56,6 +56,9 @@ class MainActivity : ComponentActivity() {
                 Store.settings.collect { s ->
                     if (s.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    val lp = window.attributes
+                    val b = if (s.sunMode) 1f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                    if (lp.screenBrightness != b) { lp.screenBrightness = b; window.attributes = lp }
                 }
             }
         }

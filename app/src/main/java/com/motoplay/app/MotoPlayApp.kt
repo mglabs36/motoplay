@@ -11,6 +11,7 @@ class MotoPlayApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Store.init(this)
+        com.motoplay.app.ui.theme.MotoFonts.load(this)
         RideService.createChannels(this)
         Speaker.init(this)
         Configuration.getInstance().apply {

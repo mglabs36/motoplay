@@ -76,7 +76,13 @@ class ScreenshotTest {
                 hasFix = true, lat = 41.0438, lon = 29.0094, accuracy = 4f, speedKmh = 87f, bearing = 48f, headingDeg = 48f,
                 altitudeM = 112.0, leanDeg = -23f, sessionMaxLeft = 41f, sessionMaxRight = 38f,
                 recording = true, recordStart = now - 47 * 60_000, movingMs = 41 * 60_000, distanceM = 38_400.0, maxSpeed = 142f, corners = 57,
-                speedLimit = 90, weather = Weather(14.5f, 2, 12f, now), zeroBestMs = 4320,
+                speedLimit = 90, weather = Weather(14.5f, 2, 12f, now, rainProb = 20, sunrise = "07:41", sunset = "16:39",
+                    sunriseMs = now - 6 * 3_600_000L, sunsetMs = now + 2 * 3_600_000L + 1_200_000L), zeroBestMs = 4320,
+                gLat = 0.42f, gLong = -0.31f, gTrail = (0 until 25).map { i -> (0.5f * kotlin.math.sin(i / 4f)) to (0.4f * kotlin.math.cos(i / 5f)) },
+                maxAccelG = 0.48f, maxBrakeG = 0.86f, maxLatG = 0.92f,
+                lapLine = Place("Başlangıç", 41.04, 29.0), lapStart = now - 52_340, laps = listOf(98_420L, 95_310L, 96_870L),
+                destination = Place("Kilyos Sahili", 41.25, 29.03), destRemainingM = 27_400.0, destEtaMs = now + 31 * 60_000,
+                route = (0 until 40).map { i -> (41.0438 + i * 0.005) to (29.0094 + kotlin.math.sin(i / 6.0) * 0.01) },
             )
         }
         MediaHub.preview(NowPlaying(title = "Highway Star", artist = "Deep Purple", album = "Machine Head", playing = true,
@@ -155,6 +161,26 @@ class ScreenshotTest {
 
     @Config(qualifiers = "w412dp-h892dp-port-xhdpi")
     @Test fun s15_izinler() = show("24_izinler_dikey") { PermissionsScreen(onboarding = true) {} }
+
+    @Test fun s17_hizli_ayarlar() = show("26_hizli_ayarlar") { QuickSettingsScreen() }
+    @Test fun s18_yedekleme() = show("27_yedekleme") { BackupScreen() }
+    @Test fun s19_kurulum() = show("28_kurulum") { OnboardingFlow {} }
+
+    @Config(qualifiers = "w412dp-h892dp-port-xhdpi")
+    @Test fun s20_ayarlar_dikey() = show("29_ayarlar_dikey") { SettingsScreen() }
+
+    @Test fun s21_duzenleme() = show("30_duzenleme_modu") {
+        val n = Store.activeProfile.pages.size
+        val ps = androidx.compose.foundation.pager.rememberPagerState { n }
+        DashboardScreen(ps, true) {}
+    }
+
+    @Test fun p08_pist_profili() {
+        val id = Store.settings.value.activeProfileId
+        Store.profiles.value.firstOrNull { it.name == "Pist" }?.let { pr -> Store.updateSettings { it.copy(activeProfileId = pr.id) } }
+        root("08_pist_profili")
+        Store.updateSettings { it.copy(activeProfileId = id) }
+    }
 
     @Test fun s16_kaza() {
         RideRepo.update { it.copy(crashCountdown = 23) }

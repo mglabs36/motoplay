@@ -20,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.border
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -95,7 +97,7 @@ fun MotoPlayRoot(voiceText: MutableState<String?>, onVoice: () -> Unit, onOnboar
         CompositionLocalProvider(LocalActions provides actions) {
             Box(Modifier.fillMaxSize().background(palette.bg)) {
                 if (!st.onboarded) {
-                    PermissionsScreen(onboarding = true) { Store.updateSettings { it.copy(onboarded = true) }; onOnboarded() }
+                    OnboardingFlow { Store.updateSettings { it.copy(onboarded = true) }; onOnboarded() }
                 } else {
                     DashboardScreen(pagerState, editing) { editing = it }
                     AnimatedContent(
@@ -141,13 +143,25 @@ private fun ScreenFor(s: Screen) {
         Screen.Permissions -> PermissionsScreen(onboarding = false) { a.back() }
         Screen.Performance -> PerformanceScreen()
         Screen.About -> AboutScreen()
+        Screen.Quick -> QuickSettingsScreen()
+        Screen.Backup -> BackupScreen()
     }
 }
 
 @Composable
 private fun Splash() {
-    Box(Modifier.fillMaxSize().blockTouches().background(Color.Black), contentAlignment = Alignment.Center) {
-        Image(painterResource(R.drawable.motoplay_logo), "MotoPlay", modifier = Modifier.fillMaxSize(0.8f).aspectRatio(1f))
+    val sc = remember { androidx.compose.animation.core.Animatable(0.86f) }
+    val prog = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        launch { sc.animateTo(1f, androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+        prog.animateTo(1f, androidx.compose.animation.core.tween(1300))
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().blockTouches().background(Color.Black), contentAlignment = Alignment.Center) {
+        val side = minOf(maxWidth, maxHeight) * 0.82f
+        Image(painterResource(R.drawable.motoplay_logo), "MotoPlay", modifier = Modifier.size(side).graphicsLayer { scaleX = sc.value; scaleY = sc.value })
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp).width(160.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.12f))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(prog.value).background(Color(0xFFFF2B2B)))
+        }
     }
 }
 
@@ -161,17 +175,21 @@ private fun AlertBanner(modifier: Modifier) {
     }
     AnimatedVisibility(alert != null, modifier = modifier.padding(top = 12.dp), enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
         val a = alert ?: return@AnimatedVisibility
-        val bg = when (a.kind) { AlertKind.INFO -> p.surface2; AlertKind.WARN -> Color(0xFFFFA000); AlertKind.DANGER -> p.danger }
-        val fg = if (a.kind == AlertKind.INFO) p.text else Color.Black
+        val col = when (a.kind) { AlertKind.INFO -> p.accent; AlertKind.WARN -> p.warn; AlertKind.DANGER -> p.danger }
         Row(
-            Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(20.dp)).background(bg).clickable { RideRepo.clearAlert() }
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+            Modifier.padding(horizontal = 16.dp).widthIn(max = 640.dp).clip(RoundedCornerShape(22.dp))
+                .background(if (a.kind == AlertKind.DANGER) p.danger else p.surface2.copy(alpha = 0.97f))
+                .border(1.dp, col.copy(alpha = 0.6f), RoundedCornerShape(22.dp))
+                .clickable { RideRepo.clearAlert() }
+                .padding(start = 10.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(when (a.kind) { AlertKind.INFO -> Icons.Filled.Info; AlertKind.WARN -> Icons.Filled.Warning; AlertKind.DANGER -> Icons.Filled.Error }, null,
-                tint = if (a.kind == AlertKind.DANGER) Color.White else fg, modifier = Modifier.size(28.dp))
+            Box(Modifier.size(40.dp).clip(CircleShape).background(if (a.kind == AlertKind.DANGER) Color.White.copy(alpha = 0.2f) else col.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                Icon(when (a.kind) { AlertKind.INFO -> Icons.Filled.Info; AlertKind.WARN -> Icons.Filled.Warning; AlertKind.DANGER -> Icons.Filled.Error }, null,
+                    tint = if (a.kind == AlertKind.DANGER) Color.White else col, modifier = Modifier.size(24.dp))
+            }
             Spacer(Modifier.width(12.dp))
-            Text(a.text, color = if (a.kind == AlertKind.DANGER) Color.White else fg, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(a.text, color = if (a.kind == AlertKind.DANGER) Color.White else p.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -267,7 +285,7 @@ fun handleVoice(ctx: Context, raw: String, a: AppActions, pageTypes: List<List<W
         }
         has("müzik") -> { a.open(Screen.Music); "Müzik" }
         has("panel", "ana sayfa", "ana ekran") -> { a.goPage(0); "Ana panel" }
-        has("hızım", "hız kaç", "kaç gidiyorum") -> "Hızınız ${s.speedKmh.roundToInt()} kilometre" + (s.speedLimit?.let { ", sınır $it" } ?: "")
+        has("hızım", "hız kaç", "kaç gidiyorum") -> "Hızınız saatte ${s.speedKmh.roundToInt()} kilometre" + (s.speedLimit?.let { ", sınır $it" } ?: "")
         has("saat") -> "Saat " + SimpleDateFormat("HH:mm", Locale("tr")).format(Date())
         has("hava") -> s.weather?.let { "Hava ${OsmApi.weatherText(it.code)}, ${it.tempC.roundToInt()} derece" } ?: "Hava bilgisi henüz yok"
         has("menzil", "ne kadar yakıt") -> "Yakıt ekranını açıyorum".also { a.open(Screen.Fuel) }

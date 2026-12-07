@@ -39,6 +39,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -120,7 +122,6 @@ fun DashboardScreen(pagerState: PagerState, editing: Boolean, setEditing: (Boole
     val profiles by Store.profiles.collectAsState()
     val profile = profiles.firstOrNull { it.id == st.activeProfileId } ?: profiles.first()
     val pages = profile.pages
-    val p = LocalPalette.current
     val actions = LocalActions.current
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
     val cols = if (landscape) 4 else 2
@@ -136,6 +137,7 @@ fun DashboardScreen(pagerState: PagerState, editing: Boolean, setEditing: (Boole
         val pagerBox: @Composable (Modifier) -> Unit = { m ->
             Column(m) {
                 if (editing) EditToolbar(
+                    pageName = pages.getOrNull(pagerState.currentPage)?.name ?: "",
                     onDone = { setEditing(false) },
                     onAdd = { showGallery = true },
                     onPage = { showPageSettings = true },
@@ -144,7 +146,7 @@ fun DashboardScreen(pagerState: PagerState, editing: Boolean, setEditing: (Boole
                         scope.launch { pagerState.animateScrollToPage(pages.size) }
                     },
                     onLayouts = { actions.open(Screen.Layout) },
-                )
+                ) else StatusBar(onClick = { actions.open(Screen.Quick) })
                 val sensitivity = st.swipeSensitivity
                 HorizontalPager(
                     state = pagerState,
@@ -156,11 +158,12 @@ fun DashboardScreen(pagerState: PagerState, editing: Boolean, setEditing: (Boole
                 ) { idx ->
                     val page = pages.getOrNull(idx) ?: return@HorizontalPager
                     val offset = (pagerState.currentPage - idx) + pagerState.currentPageOffsetFraction
-                    Box(Modifier.fillMaxSize().pageTransition(st.transition, offset).padding(6.dp)) {
+                    Box(Modifier.fillMaxSize().pageTransition(st.transition, offset).padding(horizontal = 6.dp)) {
                         DashboardGrid(page, cols, rows, editing, setEditing = setEditing, onDragging = { dragging = it })
                     }
                 }
-                if (st.indicator != IndicatorStyle.DOCK && pages.size > 1) PageDots(pages.size, pagerState.currentPage)
+                if (st.indicator != IndicatorStyle.DOCK && pages.size > 1) PageDots(pages, pagerState.currentPage)
+                else Spacer(Modifier.height(8.dp))
             }
         }
         if (landscape) Row(Modifier.fillMaxSize()) { dockContent(); pagerBox(Modifier.weight(1f).fillMaxHeight()) }
@@ -197,7 +200,9 @@ private fun Background(st: AppSettings) {
         Image(bmp, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(p.bg.copy(alpha = st.wallpaperDim)))
     } else if (p.carbon) CarbonBackground(Modifier.fillMaxSize())
-    else Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(p.surface, p.bg), radius = 1600f)))
+    else Box(Modifier.fillMaxSize().background(p.bg).background(
+        Brush.radialGradient(listOf(p.accent.copy(alpha = if (p.isLight) 0.05f else 0.07f), Color.Transparent), center = Offset(0f, 0f), radius = 1400f)
+    ))
 }
 
 fun Modifier.pageTransition(t: Transition, offset: Float): Modifier = graphicsLayer {
@@ -219,64 +224,151 @@ fun Modifier.pageTransition(t: Transition, offset: Float): Modifier = graphicsLa
 }
 
 @Composable
-private fun PageDots(n: Int, current: Int) {
+private fun PageDots(pages: List<DashPage>, current: Int) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.Center) {
-        repeat(n) { i ->
-            val w by animateDpAsState(if (i == current) 26.dp else 10.dp, label = "dot")
-            Box(Modifier.padding(horizontal = 4.dp).height(10.dp).width(w).clip(CircleShape).background(if (i == current) p.accent else p.track))
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        pages.forEachIndexed { i, _ ->
+            val w by animateDpAsState(if (i == current) 22.dp else 7.dp, label = "dot")
+            Box(Modifier.padding(horizontal = 3.dp).height(7.dp).width(w).clip(CircleShape).background(if (i == current) p.accent else p.muted.copy(alpha = 0.35f)))
         }
+        Spacer(Modifier.width(10.dp))
+        Text(pages.getOrNull(current)?.name?.uppercase() ?: "", color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
     }
+}
+
+/** Üst durum çubuğu: saat, kayıt, rota, hava, kulaklık, GPS, pil. Dokununca hızlı ayarlar. */
+@Composable
+private fun StatusBar(onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val ctx = LocalContext.current
+    val ride by RideRepo.state.collectAsState()
+    val now by produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) } }
+    val sys by produceState(SysInfo()) { while (true) { value = readSysInfo(ctx); kotlinx.coroutines.delay(15_000) } }
+    val inf = rememberInfiniteTransition(label = "sb")
+    val pulse by inf.animateFloat(0.3f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "p")
+    Row(
+        Modifier.fillMaxWidth().height(52.dp).clickable { onClick() }.padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(SimpleDateFormat("HH:mm", Locale("tr")).format(Date(now)), color = p.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
+        Spacer(Modifier.width(8.dp))
+        Text(SimpleDateFormat("EEE d MMM", Locale("tr")).format(Date(now)), color = p.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.width(14.dp))
+        if (ride.recording) {
+            Row(Modifier.clip(RoundedCornerShape(50)).background(p.danger.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(9.dp).clip(CircleShape).background(p.danger.copy(alpha = pulse)))
+                Spacer(Modifier.width(6.dp))
+                Text("REC  ${com.motoplay.app.util.Fmt.duration(now - ride.recordStart)}  •  %.1f km".format(ride.distanceM / 1000), color = p.danger, fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
+            }
+            Spacer(Modifier.width(8.dp))
+        }
+        val dest = ride.destination
+        if (dest != null && ride.destRemainingM != null) {
+            Pill("${com.motoplay.app.util.Fmt.km(ride.destRemainingM!!)}" + (ride.destEtaMs?.let { " • " + com.motoplay.app.util.Fmt.time(it) } ?: ""), p.accent, icon = Icons.Filled.Flag)
+        }
+        Spacer(Modifier.weight(1f))
+        ride.weather?.let { w ->
+            Icon(com.motoplay.app.ui.widgets.weatherIcon(w.code), null, tint = p.muted, modifier = Modifier.size(20.dp))
+            Text(" ${w.tempC.roundToInt()}°", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(14.dp))
+        }
+        if (sys.headset) { Icon(Icons.Filled.Headset, "Kulaklık bağlı", tint = p.accent, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)) }
+        Icon(if (ride.hasFix) Icons.Filled.GpsFixed else Icons.Filled.GpsNotFixed, "GPS", tint = if (ride.hasFix) p.good else p.warn, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Icon(if (sys.charging) Icons.Filled.BatteryChargingFull else Icons.Filled.BatteryStd, null,
+            tint = if (sys.battery in 0..19 && !sys.charging) p.danger else p.muted, modifier = Modifier.size(20.dp).rotate(90f))
+        Text("${sys.battery}%", color = p.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(10.dp))
+        Icon(Icons.Filled.ExpandMore, "Hızlı ayarlar", tint = p.muted, modifier = Modifier.size(22.dp))
+    }
+}
+
+data class SysInfo(val battery: Int = -1, val charging: Boolean = false, val headset: Boolean = false)
+
+fun readSysInfo(ctx: android.content.Context): SysInfo {
+    val i = runCatching { ctx.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
+    val lvl = i?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+    val sc = i?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+    val stt = i?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, 0) ?: 0
+    val am = ctx.getSystemService(android.media.AudioManager::class.java)
+    val headset = runCatching {
+        am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any {
+            it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+        }
+    }.getOrDefault(false)
+    return SysInfo(if (lvl >= 0) lvl * 100 / sc.coerceAtLeast(1) else -1,
+        stt == android.os.BatteryManager.BATTERY_STATUS_CHARGING || stt == android.os.BatteryManager.BATTERY_STATUS_FULL, headset)
 }
 
 @Composable
 private fun Dock(landscape: Boolean, pages: List<DashPage>, pagerState: PagerState, showPages: Boolean) {
     val p = LocalPalette.current
     val actions = LocalActions.current
-    val ride by RideRepo.state.collectAsState()
+    val np by com.motoplay.app.media.MediaHub.now.collectAsState()
     val scope = rememberCoroutineScope()
-    val now by produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); kotlinx.coroutines.delay(5000) } }
+    val btn = if (landscape) 62.dp else 56.dp
 
     @Composable
-    fun DockBtn(icon: ImageVector, desc: String, selected: Boolean = false, tint: Color? = null, onClick: () -> Unit) {
+    fun DockIcon(icon: ImageVector, desc: String, selected: Boolean = false, round: Boolean = false, onClick: () -> Unit) {
+        val shape = if (round) CircleShape else RoundedCornerShape(18.dp)
         Box(
-            Modifier.size(64.dp).clip(RoundedCornerShape(18.dp))
-                .background(if (selected) p.accent.copy(alpha = 0.22f) else Color.Transparent)
-                .clickable { onClick() },
+            Modifier.size(btn).pressable(onClick = onClick).clip(shape)
+                .background(if (selected) Brush.verticalGradient(listOf(p.accent, lerpColor(p.accent, Color.Black, 0.3f))) else Brush.verticalGradient(listOf(p.surface2, p.surface)))
+                .border(1.dp, if (selected) Color.Transparent else p.stroke, shape),
             contentAlignment = Alignment.Center
-        ) { Icon(icon, desc, tint = tint ?: if (selected) p.accent else p.text, modifier = Modifier.size(32.dp)) }
+        ) { Icon(icon, desc, tint = if (selected) p.onAccent else p.text, modifier = Modifier.size(btn * 0.46f)) }
+    }
+
+    @Composable
+    fun NowPlaying() {
+        Box(Modifier.size(btn).pressable { actions.open(Screen.Music) }.clip(RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(listOf(p.accent.copy(alpha = 0.6f), p.surface2))), contentAlignment = Alignment.Center) {
+            val art = np.art
+            if (art != null) Image(art.asImageBitmap(), "Çalan", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            else Icon(Icons.Filled.MusicNote, "Müzik", tint = Color.White, modifier = Modifier.size(btn * 0.44f))
+            if (np.playing) Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(18.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)),
+                contentAlignment = Alignment.Center) { Icon(Icons.Filled.GraphicEq, null, tint = p.accent, modifier = Modifier.size(13.dp)) }
+        }
     }
 
     val content: @Composable (Modifier) -> Unit = { spacer ->
-        if (landscape) Text(SimpleDateFormat("HH:mm", Locale("tr")).format(Date(now)), color = p.text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        if (showPages && (landscape || pages.size <= 3)) pages.forEachIndexed { i, pg ->
-            DockBtn(pageIcon(pg.icon), pg.name, selected = pagerState.currentPage == i) { scope.launch { pagerState.animateScrollToPage(i) } }
+        if (showPages && (landscape || pages.size <= 4)) pages.forEachIndexed { i, pg ->
+            DockIcon(pageIcon(pg.icon), pg.name, selected = pagerState.currentPage == i) { scope.launch { pagerState.animateScrollToPage(i) } }
         }
         Spacer(spacer)
-        DockBtn(Icons.Filled.Mic, "Sesli komut") { actions.voice() }
-        DockBtn(if (ride.recording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord, "Kayıt", tint = p.danger) {
-            RideRepo.send(if (ride.recording) RideRepo.Command.StopRecording else RideRepo.Command.StartRecording)
-        }
-        DockBtn(Icons.Filled.Apps, "Uygulamalar") { actions.open(Screen.Apps) }
+        NowPlaying()
+        DockIcon(Icons.Filled.Mic, "Sesli komut", round = true) { actions.voice() }
+        DockIcon(Icons.Filled.Apps, "Uygulamalar") { actions.open(Screen.Apps) }
     }
-    val bg = Modifier.background(p.surface.copy(alpha = 0.92f))
-    if (landscape) Column(bg.fillMaxHeight().width(88.dp).padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) { content(Modifier.weight(1f)) }
-    else Row(bg.fillMaxWidth().height(80.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { content(Modifier.weight(1f)) }
+    val bg = Modifier.background(Brush.horizontalGradient(listOf(p.surface.copy(alpha = 0.97f), p.bg.copy(alpha = 0.9f))))
+    if (landscape) Column(bg.fillMaxHeight().width(92.dp).padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Image(painterResource(com.motoplay.app.R.drawable.motoplay_logo), "MotoPlay", contentScale = ContentScale.Crop, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)))
+        content(Modifier.weight(1f))
+    }
+    else Row(Modifier.background(p.surface.copy(alpha = 0.97f)).fillMaxWidth().height(84.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) { content(Modifier.weight(1f)) }
 }
 
 @Composable
-private fun EditToolbar(onDone: () -> Unit, onAdd: () -> Unit, onPage: () -> Unit, onNewPage: () -> Unit, onLayouts: () -> Unit) {
+private fun EditToolbar(pageName: String, onDone: () -> Unit, onAdd: () -> Unit, onPage: () -> Unit, onNewPage: () -> Unit, onLayouts: () -> Unit) {
     val p = LocalPalette.current
     Row(
-        Modifier.fillMaxWidth().padding(8.dp).clip(RoundedCornerShape(18.dp)).background(p.surface)
-            .horizontalScroll(rememberScrollState()).padding(8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).clip(RoundedCornerShape(20.dp)).background(p.surface)
+            .border(1.dp, p.stroke, RoundedCornerShape(20.dp)).horizontalScroll(rememberScrollState()).padding(8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically
     ) {
-        BigButton("Bitti", Icons.Filled.Check, height = 52.dp, onClick = onDone)
-        BigButton("Kart", Icons.Filled.Add, height = 52.dp, filled = false, onClick = onAdd)
-        BigButton("Sayfa", Icons.Filled.Tune, height = 52.dp, filled = false, onClick = onPage)
-        BigButton("", Icons.Filled.NoteAdd, height = 52.dp, filled = false, onClick = onNewPage)
-        BigButton("", Icons.Filled.Dashboard, height = 52.dp, filled = false, onClick = onLayouts)
+        Column(Modifier.padding(horizontal = 8.dp)) {
+            Text("DÜZENLEME", color = p.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+            Text(pageName, color = p.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        BigButton("Kart ekle", Icons.Filled.Add, height = 48.dp, filled = false, onClick = onAdd)
+        BigButton("Sayfa", Icons.Filled.Tune, height = 48.dp, filled = false, onClick = onPage)
+        BigButton("Yeni sayfa", Icons.Filled.NoteAdd, height = 48.dp, filled = false, onClick = onNewPage)
+        BigButton("Profiller", Icons.Filled.Dashboard, height = 48.dp, filled = false, onClick = onLayouts)
+        BigButton("Bitti", Icons.Filled.Check, height = 48.dp, onClick = onDone)
     }
 }
 
@@ -420,6 +512,12 @@ fun widgetIcon(t: WidgetType): ImageVector = when (t) {
     WidgetType.CONTACTS -> Icons.Filled.Contacts
     WidgetType.RECORD -> Icons.Filled.FiberManualRecord
     WidgetType.SOS -> Icons.Filled.Warning
+    WidgetType.TRIP_METER -> Icons.Filled.Straighten
+    WidgetType.ODOMETER -> Icons.Filled.Speed
+    WidgetType.GFORCE -> Icons.Filled.Adjust
+    WidgetType.LAP_TIMER -> Icons.Filled.Flag
+    WidgetType.NAV_ETA -> Icons.Filled.Navigation
+    WidgetType.SUN -> Icons.Filled.WbTwilight
 }
 
 @Composable
