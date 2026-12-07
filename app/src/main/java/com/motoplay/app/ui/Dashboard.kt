@@ -643,6 +643,7 @@ fun widgetIcon(t: WidgetType): ImageVector = when (t) {
     WidgetType.LAP_TIMER -> Icons.Filled.Flag
     WidgetType.NAV_ETA -> Icons.Filled.Navigation
     WidgetType.SUN -> Icons.Filled.WbTwilight
+    WidgetType.NOTIFICATIONS -> Icons.Filled.Notifications
 }
 
 @Composable

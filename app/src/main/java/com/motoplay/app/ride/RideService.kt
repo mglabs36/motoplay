@@ -110,7 +110,7 @@ class RideService : Service(), SensorEventListener, LocationListener {
     private var posIdx = 0
     private var offCount = 0
     private val announced = HashMap<Int, MutableSet<Int>>()
-    private var tripTitle = 
+    private var tripTitle = ""
     private var lastRainWarn = 0L
     private val rotMat = FloatArray(9)
     private val orient = FloatArray(3)

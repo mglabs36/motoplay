@@ -63,7 +63,7 @@ object NavText {
     fun spoken(dist: Double, s: OsmApi.Step): String {
         val a = action(s)
         val st = street(s)
-        val base = if (dist <= 45) a else "${spokenDist(dist)} sonra ${a.replaceFirstChar { if (a.startsWith("U ")) it else it.lowercase(tr) }}"
+        val base = if (dist <= 45) a else "${spokenDist(dist)} sonra " + (if (a.startsWith("U ")) a else a.replaceFirstChar { c -> c.lowercase(tr) })
         return if (st.isNotBlank() && s.type != "arrive") "$base, $st" else base
     }
 
