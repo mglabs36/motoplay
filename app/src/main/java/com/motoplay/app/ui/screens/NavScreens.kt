@@ -102,7 +102,8 @@ private fun SearchBox(q: String, onQ: (String) -> Unit, loading: Boolean, onBack
         Spacer(Modifier.width(10.dp))
         OutlinedTextField(
             value = q, onValueChange = onQ, singleLine = true, modifier = Modifier.weight(1f),
-            placeholder = { Text(placeholder, color = p.muted) },
+            placeholder = { Text(placeholder, color = p.muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
             leadingIcon = { if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = p.accent) else Icon(Icons.Filled.Search, null, tint = p.muted) },
             trailingIcon = { if (q.isNotEmpty()) IconButton(onClick = { onQ("") }) { Icon(Icons.Filled.Close, "Temizle", tint = p.muted) } },
             shape = RoundedCornerShape(18.dp),
@@ -147,13 +148,13 @@ fun NavigationScreen() {
         searching = false
     }
     // Seçilen yer için rota önizleme
-    LaunchedEffect(selected) {
+    LaunchedEffect(selected, st.routePref) {
         preview = null
         val sel = selected ?: return@LaunchedEffect
         ms.fit(listOfNotNull(sel.lat to sel.lon, if (!s.lat.isNaN()) s.lat to s.lon else null))
         if (s.lat.isNaN()) return@LaunchedEffect
         previewLoading = true
-        preview = safely { OsmApi.route(s.lat, s.lon, sel.lat, sel.lon) }.getOrNull()
+        preview = safely { OsmApi.route(s.lat, s.lon, sel.lat, sel.lon, pref = st.routePref) }.getOrNull()
         previewLoading = false
         preview?.let { r -> ms.fit(r.points) }
     }
@@ -169,6 +170,7 @@ fun NavigationScreen() {
         st.work?.let { add(MapPin(it, PinKind.FAV)) }
         st.savedPlaces.forEach { add(MapPin(it, PinKind.FAV)) }
         s.destination?.let { add(MapPin(it, PinKind.DEST)) }
+        s.waypoints.forEach { add(MapPin(it, PinKind.POI)) }
         selected?.let { add(MapPin(Place(it.title, it.lat, it.lon), PinKind.SELECTED)) }
         if (q.isNotBlank()) results.take(10).forEach { add(MapPin(Place(it.title, it.lat, it.lon), PinKind.POI)) }
     }
@@ -183,13 +185,15 @@ fun NavigationScreen() {
                     safely { OsmApi.reverse(la, lo) }.getOrNull()?.let { r -> if (selected?.lat == la) selected = r }
                 }
             })
-        MapControls(ms, Modifier.align(Alignment.TopEnd).padding(14.dp), size = 50.dp)
+        if (q.isEmpty() || landscape) MapControls(ms, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(14.dp), size = 50.dp)
         MapCredit(Modifier.align(Alignment.BottomEnd).padding(8.dp))
 
-        val panelMod = if (landscape) Modifier.align(Alignment.TopStart).padding(12.dp).width(410.dp).fillMaxHeight()
-        else Modifier.align(Alignment.BottomCenter).padding(10.dp).fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.62f).dp)
+        val typing = q.isNotEmpty()
+        val panelMod = if (landscape) Modifier.align(Alignment.TopStart).statusBarsPadding().imePadding().padding(12.dp).width(410.dp).fillMaxHeight()
+        else if (typing) Modifier.align(Alignment.TopCenter).statusBarsPadding().imePadding().padding(10.dp).fillMaxWidth()
+        else Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(10.dp).fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.62f).dp)
         FloatingPanel(panelMod) {
-            SearchBox(q, { q = it }, searching, onBack = { if (selected != null) selected = null else a.back() }, "Adres, yer veya işletme ara")
+            SearchBox(q, { q = it }, searching, onBack = { if (selected != null) selected = null else a.back() }, "Adres veya yer ara")
             Spacer(Modifier.height(8.dp))
             val sel = selected
             when {
@@ -223,7 +227,27 @@ fun NavigationScreen() {
                             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = p.accent)
                             Text("  Rota hesaplanıyor…", color = p.muted)
                         }
-                        BigButton("Başlat", Icons.Filled.Navigation, Modifier.fillMaxWidth(), color = Color(0xFF1E8E3E), height = 62.dp) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OsmApi.routePrefs.forEach { (id, label) ->
+                                val on = st.routePref == id
+                                Text(label, color = if (on) p.onAccent else p.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) p.accent else p.surface2)
+                                        .clickable { Store.updateSettings { it.copy(routePref = id) } }.padding(horizontal = 12.dp, vertical = 7.dp))
+                            }
+                        }
+                        if (pv != null && (pv.motorwayM > 500 || pv.tollM > 0)) Text(
+                            listOfNotNull(if (pv.motorwayM > 500) "Otoyol: ${NavText.distText(pv.motorwayM)}" else null, if (pv.tollM > 0) "Paralı yol: ${NavText.distText(pv.tollM)}" else null).joinToString(" • "),
+                            color = p.warn, fontSize = 12.sp)
+                        if (s.destination != null) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                BigButton("Durak ekle", Icons.Filled.AddLocationAlt, Modifier.weight(1f), height = 58.dp, filled = false) {
+                                    RideRepo.send(RideRepo.Command.AddWaypoint(Place(sel.title, sel.lat, sel.lon))); a.back(); a.open(Screen.Drive)
+                                }
+                                BigButton("Yeni hedef", Icons.Filled.Navigation, Modifier.weight(1f), color = Color(0xFF1E8E3E), height = 58.dp) {
+                                    start(Place(sel.title, sel.lat, sel.lon))
+                                }
+                            }
+                        } else BigButton("Başlat", Icons.Filled.Navigation, Modifier.fillMaxWidth(), color = Color(0xFF1E8E3E), height = 62.dp) {
                             start(Place(sel.title, sel.lat, sel.lon))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -256,6 +280,12 @@ fun NavigationScreen() {
                                 }
                                 TextButton(onClick = { RideRepo.send(RideRepo.Command.ClearDestination) }) { Text("Bitir", color = p.danger) }
                             }
+                            if (s.waypoints.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp)) {
+                                Icon(Icons.Filled.AddLocationAlt, null, tint = p.accent, modifier = Modifier.size(18.dp))
+                                Text("  Duraklar: " + s.waypoints.joinToString(" → ") { it.name }, color = p.text, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 2)
+                                TextButton(onClick = { RideRepo.send(RideRepo.Command.ClearWaypoints) }) { Text("Temizle", color = p.muted) }
+                            }
+                            Text("Ara durak eklemek için bir yer ara ve \"Durak ekle\"ye bas.", color = p.muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BigButton("Eve git", Icons.Filled.Home, Modifier.weight(1f), height = 54.dp) {
@@ -359,8 +389,8 @@ fun NearbyScreen(initial: OsmApi.PoiKind) {
             onPinClick = { pl -> sel = list.firstOrNull { it.lat == pl.lat && it.lon == pl.lon } })
         MapControls(ms, Modifier.align(Alignment.TopEnd).padding(14.dp), size = 48.dp, showHeading = false)
         MapCredit(Modifier.align(Alignment.BottomEnd).padding(8.dp))
-        val panelMod = if (landscape) Modifier.align(Alignment.TopStart).padding(12.dp).width(400.dp).fillMaxHeight()
-        else Modifier.align(Alignment.BottomCenter).padding(10.dp).fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.55f).dp)
+        val panelMod = if (landscape) Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp).width(400.dp).fillMaxHeight()
+        else Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(10.dp).fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.55f).dp)
         FloatingPanel(panelMod) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RoundIconButton(Icons.AutoMirrored.Filled.ArrowBack, size = 48.dp, desc = "Geri") { a.back() }

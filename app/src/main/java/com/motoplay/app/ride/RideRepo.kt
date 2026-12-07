@@ -116,6 +116,8 @@ data class RideState(
     val nav: NavGuide? = null,
     val navVoice: Boolean = true,
     val navRecording: Boolean = false,
+    val waypoints: List<com.motoplay.app.data.Place> = emptyList(),
+    val curveAheadM: Float? = null,
 ) {
     val bestLap: Long? get() = laps.minOrNull()
     val avgSpeed: Float get() = if (movingMs > 0) (distanceM / 1000.0 / (movingMs / 3_600_000.0)).toFloat() else 0f
@@ -149,7 +151,9 @@ object RideRepo {
         data object StopLaps : Command
         data object ResetG : Command
         data class SetDestination(val place: com.motoplay.app.data.Place) : Command
-        data class StartNav(val place: com.motoplay.app.data.Place) : Command
+        data class StartNav(val place: com.motoplay.app.data.Place, val via: List<com.motoplay.app.data.Place> = emptyList()) : Command
+        data class AddWaypoint(val place: com.motoplay.app.data.Place) : Command
+        data object ClearWaypoints : Command
         data object ToggleNavVoice : Command
         data object Reroute : Command
         data object ClearDestination : Command

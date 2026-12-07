@@ -189,7 +189,8 @@ object Store {
         runCatching { File(tripsDir, "${trip.summary.id}.json").writeText(Json.trip(trip).toString()) }
         _trips.value = (listOf(trip.summary) + _trips.value.filter { it.id != trip.summary.id }).sortedByDescending { it.start }
         persistTripIndex()
-        updateSettings { it.copy(totalTrackedM = it.totalTrackedM + trip.summary.distanceM) }
+        if (!trip.summary.imported) updateSettings { it.copy(totalTrackedM = it.totalTrackedM + trip.summary.distanceM) }
+        runCatching { com.motoplay.app.widget.HomeWidget.updateAll(com.motoplay.app.MotoPlayApp.instance) }
     }
 
     fun loadTrip(id: String): Trip? =

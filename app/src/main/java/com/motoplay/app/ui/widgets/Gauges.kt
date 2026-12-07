@@ -54,6 +54,14 @@ fun SpeedGauge(
         GaugeStyle.ANALOG -> AnalogGauge(anim, max, limit, modifier, compact, maxSpeed)
         GaugeStyle.DIGITAL -> DigitalGauge(anim, max, limit, modifier, compact, maxSpeed)
         GaugeStyle.BAR -> BarGauge(anim, max, limit, modifier, compact)
+        GaugeStyle.SPORT -> SportGauge(anim, max, limit, modifier, compact, maxSpeed)
+        GaugeStyle.CLASSIC -> ClassicGauge(anim, max, limit, modifier, compact, maxSpeed)
+        GaugeStyle.RING -> RingGauge(anim, max, limit, modifier, compact, maxSpeed)
+        GaugeStyle.LCD -> LcdGauge(anim, max, limit, modifier, compact, maxSpeed)
+        GaugeStyle.TAPE -> TapeGauge(anim, max, limit, modifier, compact, maxSpeed)
+        GaugeStyle.NEON -> NeonGauge(anim, max, limit, modifier, compact, maxSpeed)
+        GaugeStyle.CHRONO -> ChronoGauge(anim, max, limit, modifier, compact, maxSpeed)
+        GaugeStyle.RACE -> RaceGauge(anim, max, limit, modifier, compact, maxSpeed)
     }
 }
 

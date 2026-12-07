@@ -59,6 +59,12 @@ object Json {
         put("customThemes", JSONArray().apply { s.customThemes.forEach { put(customTheme(it)) } })
         put("recentPlaces", JSONArray().apply { s.recentPlaces.forEach { put(place(it)) } })
         put("rotationHint", s.rotationHint)
+        put("riderName", s.riderName); put("groupMyId", s.groupMyId); put("groupCode", s.groupCode ?: "")
+        put("liveTopic", s.liveTopic ?: ""); put("liveSharing", s.liveSharing); put("liveIntervalSec", s.liveIntervalSec)
+        put("routePref", s.routePref); put("curveAlerts", s.curveAlerts); put("remoteKeys", s.remoteKeys)
+        put("volumeKeysPages", s.volumeKeysPages); put("bgAnim", s.bgAnim); put("cardAnim", s.cardAnim); put("docsWarnedDay", s.docsWarnedDay); put("touchLockAuto", s.touchLockAuto)
+        put("docs", JSONArray().apply { s.docs.forEach { put(JSONObject().put("id", it.id).put("name", it.name).put("expiry", it.expiry).put("note", it.note)) } })
+        put("expenses", JSONArray().apply { s.expenses.forEach { put(JSONObject().put("id", it.id).put("time", it.time).put("cat", it.category).put("amount", it.amount.toDouble()).put("note", it.note)) } })
     }
 
     fun customTheme(t: CustomTheme): JSONObject = JSONObject().apply {
@@ -164,6 +170,13 @@ object Json {
             customThemes = o.optJSONArray("customThemes")?.mapObj { customTheme(it) } ?: emptyList(),
             recentPlaces = o.optJSONArray("recentPlaces")?.mapObj { place(it)!! } ?: emptyList(),
             rotationHint = bool("rotationHint", true),
+            riderName = str("riderName", ""), groupMyId = str("groupMyId", ""), groupCode = nstr("groupCode"),
+            liveTopic = nstr("liveTopic"), liveSharing = bool("liveSharing", false), liveIntervalSec = int("liveIntervalSec", 30),
+            routePref = str("routePref", "fast"), curveAlerts = bool("curveAlerts", true), remoteKeys = bool("remoteKeys", true),
+            volumeKeysPages = bool("volumeKeysPages", false), bgAnim = str("bgAnim", "none"), cardAnim = bool("cardAnim", true),
+            docsWarnedDay = int("docsWarnedDay", 0), touchLockAuto = bool("touchLockAuto", false),
+            docs = o.optJSONArray("docs")?.mapObj { DocItem(it.optString("id"), it.optString("name"), it.optLong("expiry"), it.optString("note")) } ?: emptyList(),
+            expenses = o.optJSONArray("expenses")?.mapObj { Expense(it.optString("id"), it.optLong("time"), it.optString("cat"), it.optDouble("amount").toFloat(), it.optString("note")) } ?: emptyList(),
         )
     }
 

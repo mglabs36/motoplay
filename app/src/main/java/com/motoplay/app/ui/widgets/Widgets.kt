@@ -101,6 +101,26 @@ fun WidgetContent(type: WidgetType, w: Int, h: Int, editing: Boolean, modifier: 
         WidgetType.NAV_ETA -> EtaCard(w, h, modifier)
         WidgetType.SUN -> SunCard(modifier)
         WidgetType.NOTIFICATIONS -> NotificationsCard(w, h, modifier)
+        WidgetType.SPEED_SPORT -> SpeedCard(small, modifier, com.motoplay.app.data.GaugeStyle.SPORT)
+        WidgetType.SPEED_CLASSIC -> SpeedCard(small, modifier, com.motoplay.app.data.GaugeStyle.CLASSIC)
+        WidgetType.SPEED_RING -> SpeedCard(small, modifier, com.motoplay.app.data.GaugeStyle.RING)
+        WidgetType.SPEED_LCD -> SpeedCard(small, modifier, com.motoplay.app.data.GaugeStyle.LCD)
+        WidgetType.SPEED_HUD -> SpeedCard(small, modifier, com.motoplay.app.data.GaugeStyle.TAPE)
+        WidgetType.SPEED_NEON -> SpeedCard(small, modifier, com.motoplay.app.data.GaugeStyle.NEON)
+        WidgetType.SPEED_CHRONO -> SpeedCard(small, modifier, com.motoplay.app.data.GaugeStyle.CHRONO)
+        WidgetType.SPEED_RACE -> SpeedCard(small, modifier, com.motoplay.app.data.GaugeStyle.RACE)
+        WidgetType.SPEED_GRAPH -> SpeedGraphCard(w, h, modifier)
+        WidgetType.LEAN_GRAPH -> LeanGraphCard(w, h, modifier)
+        WidgetType.ACCEL -> AccelCard(small, modifier)
+        WidgetType.ELEVATION -> ElevationCard(w, h, modifier)
+        WidgetType.TEMP -> TempCard(w, modifier)
+        WidgetType.WIND -> WindCard(small, modifier)
+        WidgetType.HEADING_TAPE -> HeadingTapeCard(modifier)
+        WidgetType.NEXT_TURN -> NextTurnCard(small, modifier)
+        WidgetType.CORNERS -> CornersCard(w, modifier)
+        WidgetType.TODAY -> TodayCard(w, modifier)
+        WidgetType.RANGE_GAUGE -> RangeGaugeCard(small, modifier)
+        WidgetType.GROUP -> GroupCard(w, h, modifier)
     }
 }
 
@@ -132,14 +152,14 @@ private fun Metric(label: String, icon: ImageVector?, value: String, unit: Strin
 }
 
 @Composable
-private fun SpeedCard(small: Boolean, modifier: Modifier) {
+internal fun SpeedCard(small: Boolean, modifier: Modifier, forced: com.motoplay.app.data.GaugeStyle? = null) {
     val s = ride()
     val st by Store.settings.collectAsState()
     val p = LocalPalette.current
     MotoCard(modifier, highlight = if (s.overLimit) p.danger else null) {
-        val style = LocalGauge.current
+        val style = forced ?: LocalGauge.current
         SpeedGauge(s.speedKmh, st.gaugeMax, style, s.speedLimit,
-            Modifier.fillMaxSize().padding(top = if (!small && style != com.motoplay.app.data.GaugeStyle.ANALOG) 50.dp else 0.dp),
+            Modifier.fillMaxSize().padding(top = if (!small && !style.round) 50.dp else 0.dp),
             compact = small, maxSpeed = if (s.recording) s.maxSpeed else 0f)
         if (!small) {
             Pill(if (s.hasFix) "GPS" else "GPS ARANIYOR", if (s.hasFix) p.good else p.warn, Modifier.align(Alignment.TopStart), Icons.Filled.GpsFixed)

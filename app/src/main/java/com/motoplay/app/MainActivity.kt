@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Store.init(this)
+        intent?.getStringExtra("open")?.let { com.motoplay.app.ui.PendingOpen.target.value = it }
         checkAutoLock(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideSystemBars()
@@ -148,6 +149,22 @@ class MainActivity : ComponentActivity() {
     private fun startRideServiceIfPossible() {
         if (has(Manifest.permission.ACCESS_FINE_LOCATION)) RideService.start(this)
         else toast("Konum izni olmadan hız ve harita çalışmaz")
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra("open")?.let { com.motoplay.app.ui.PendingOpen.target.value = it }
+    }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (com.motoplay.app.ui.RemoteKeys.handle(event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        com.motoplay.app.ui.screens.DocReminder.check()
+        com.motoplay.app.widget.HomeWidget.updateAll(this)
     }
 
     private fun startVoice() {

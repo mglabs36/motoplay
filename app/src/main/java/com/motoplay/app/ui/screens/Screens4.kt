@@ -82,6 +82,7 @@ fun DriveScreen() {
     var confirmEnd by remember { mutableStateOf(false) }
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
     val dest = s.destination
+    val group by com.motoplay.app.net.GroupRide.state.collectAsState()
     val route = remember(s.route) { s.route.map { TripPoint(it.first, it.second, 0L, 0f, 0f) }.ifEmpty { null } }
     LaunchedEffect(dest) { if (dest == null) { delay(1500); if (RideRepo.state.value.destination == null) a.back() } }
 
@@ -92,7 +93,10 @@ fun DriveScreen() {
         LaunchedEffect(ms.follow) { if (ms.follow) overview = false }
         OsmMap(Modifier.fillMaxSize(), s.lat, s.lon, dark = !p.isLight, accent = p.accent, interactive = true, state = ms, zoom = 17.5,
             bearing = s.bearing, moving = s.speedKmh > 4, accuracyM = s.accuracy,
-            pins = listOfNotNull(dest?.let { com.motoplay.app.ui.map.MapPin(it, com.motoplay.app.ui.map.PinKind.DEST) }), route = route)
+            pins = listOfNotNull(dest?.let { com.motoplay.app.ui.map.MapPin(it, com.motoplay.app.ui.map.PinKind.DEST) }) +
+                s.waypoints.map { com.motoplay.app.ui.map.MapPin(it, com.motoplay.app.ui.map.PinKind.POI) } +
+                group.members.map { com.motoplay.app.ui.map.MapPin(com.motoplay.app.data.Place(it.name, it.lat, it.lon), com.motoplay.app.ui.map.PinKind.FRIEND) },
+            route = route)
         com.motoplay.app.ui.map.MapCredit(Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 100.dp))
         if (s.lat.isNaN()) Box(Modifier.align(Alignment.Center).clip(RoundedCornerShape(16.dp)).background(p.surface).padding(16.dp)) { Text("Konum bekleniyor…", color = p.text) }
 
@@ -118,6 +122,27 @@ fun DriveScreen() {
                     Spacer(Modifier.width(12.dp))
                     Text("Rota hesaplanıyor…", color = p.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
+                else -> {}
+            }
+            s.curveAheadM?.let { d ->
+                Row(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFFFB300)).padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Turnslight, null, tint = Color.Black)
+                    Text("  Keskin viraj • ${d.roundToInt()} m", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                }
+            }
+            s.cameraDistanceM?.let { d ->
+                Row(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).background(p.danger).padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.CameraAlt, null, tint = Color.White)
+                    Text("  Hız kamerası • ${d.roundToInt()} m", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                }
+            }
+            if (s.waypoints.isNotEmpty()) Text("Durak: ${s.waypoints.first().name}" + (if (s.waypoints.size > 1) " (+${s.waypoints.size - 1})" else ""),
+                color = p.text, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(p.surface.copy(alpha = 0.92f)).padding(horizontal = 12.dp, vertical = 6.dp))
+            when {
+                s.nav != null || s.routeLoading -> {}
                 dest == null -> Text("Navigasyon bitti", color = p.text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(p.surface).padding(16.dp))
             }
@@ -134,6 +159,7 @@ fun DriveScreen() {
             }
             s.speedLimit?.let { LimitSign(it, Modifier.size(64.dp)) }
             RoundIconButton(if (s.navVoice) Icons.AutoMirrored.Filled.VolumeUp else Icons.Filled.VolumeOff, size = 58.dp, desc = "Ses") { RideRepo.send(RideRepo.Command.ToggleNavVoice) }
+            RoundIconButton(Icons.Filled.AddLocationAlt, size = 58.dp, desc = "Durak ekle") { a.open(Screen.Navigation) }
             RoundIconButton(if (overview || !ms.follow) Icons.Filled.MyLocation else Icons.Filled.ZoomOutMap, size = 58.dp, desc = "Genel bakış",
                 filled = overview || !ms.follow) { if (overview || !ms.follow) { overview = false; ms.recenter() } else overview = true }
         }
@@ -704,7 +730,15 @@ fun AboutScreen() {
                 Spacer(Modifier.height(6.dp))
                 Text("Motosikletler için akıllı sürüş paneli", color = p.text, fontSize = 16.sp)
                 Spacer(Modifier.height(10.dp))
-                Pill("Geliştirici: MGLabs by Mahsun", p.accent, icon = Icons.Filled.Code)
+                Row(Modifier.clip(RoundedCornerShape(50)).background(p.accent.copy(alpha = 0.16f)).padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Code, null, tint = p.accent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Column {
+                        Text("GELİŞTİRİCİ", color = p.accent.copy(alpha = 0.8f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text("MGLabs by Mahsun", color = p.accent, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, softWrap = true)
+                    }
+                }
             }
         }
         SettingsGroup("Geliştirici") {

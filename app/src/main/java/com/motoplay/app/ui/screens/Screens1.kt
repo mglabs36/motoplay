@@ -35,6 +35,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,7 +82,9 @@ fun AppsScreen() {
         Tile("Müzik", Icons.Filled.MusicNote, Color(0xFFFF2D55)) { a.open(Screen.Music) },
         Tile("Bildirimler", Icons.Filled.Notifications, Color(0xFFFF9500)) { a.open(Screen.Notifications) },
         Tile("Hava durumu", Icons.Filled.WbSunny, Color(0xFF0A84FF)) { a.open(Screen.Weather) },
+        Tile("Grup sürüşü", Icons.Filled.Groups, Color(0xFF1E88E5)) { a.open(Screen.Group) },
         Tile("Sürüşlerim", Icons.Filled.Timeline, Color(0xFF5856D6)) { a.open(Screen.Trips) },
+        Tile("İstatistik", Icons.Filled.EmojiEvents, Color(0xFFFFA000)) { a.open(Screen.Stats) },
         Tile("Performans", Icons.Filled.Speed, Color(0xFFFF6A00)) { a.open(Screen.Performance) },
         Tile("HUD modu", Icons.Filled.Flip, Color(0xFF00C7BE)) { a.open(Screen.Hud) },
         Tile("Park yerim", Icons.Filled.LocalParking, Color(0xFF007AFF)) {
@@ -94,6 +97,8 @@ fun AppsScreen() {
         },
         Tile("Yakıt", Icons.Filled.LocalGasStation, Color(0xFFFFB300)) { a.open(Screen.Fuel) },
         Tile("Bakım", Icons.Filled.Build, Color(0xFF8E8E93)) { a.open(Screen.Maintenance) },
+        Tile("Masraflar", Icons.Filled.Receipt, Color(0xFF43A047)) { a.open(Screen.Expenses) },
+        Tile("Belgeler", Icons.Filled.Description, Color(0xFF6D4C41)) { a.open(Screen.Docs) },
         Tile("Motorum", Icons.Filled.TwoWheeler, Color(0xFFAF52DE)) { a.open(Screen.Bike) },
         Tile("Acil durum", Icons.Filled.Warning, Color(0xFFFF3B30)) { a.open(Screen.Emergency) },
         Tile("Kişiler", Icons.Filled.Contacts, Color(0xFF30B0C7)) { a.open(Screen.Contacts) },
@@ -131,7 +136,18 @@ fun TripsScreen() {
     val p = LocalPalette.current
     val trips by Store.trips.collectAsState()
     val st by Store.settings.collectAsState()
-    ScreenScaffold("Sürüşlerim", onBack = a.back) {
+    val ctx = LocalContext.current
+    val gpxPick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val t = com.motoplay.app.util.TripTools.importGpx(ctx, uri)
+            if (t == null) ctx.toast("GPX okunamadı") else { ctx.toast("Rota içe aktarıldı: ${t.summary.title}"); a.open(Screen.TripDetail(t.summary.id)) }
+        }
+    }
+    ScreenScaffold("Sürüşlerim", onBack = a.back, actions = {
+        RoundIconButton(Icons.Filled.FileOpen, size = 52.dp, desc = "GPX içe aktar") { gpxPick.launch(arrayOf("*/*")) }
+        Spacer(Modifier.width(8.dp))
+        RoundIconButton(Icons.Filled.EmojiEvents, size = 52.dp, desc = "İstatistik") { a.open(Screen.Stats) }
+    }) {
         val week = Calc.period(trips, 7); val month = Calc.period(trips, 30)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatTile("Bu hafta", "%.0f".format(week.km), Modifier.weight(1f), "km")
@@ -197,21 +213,57 @@ fun TripDetailScreen(id: String) {
     if (trip == null) { ScreenScaffold("Sürüş", onBack = a.back) { EmptyHint("Sürüş bulunamadı") }; return }
     val sm = trip.summary
     ScreenScaffold(if (sm.title.isNotBlank()) "→ ${sm.title}" else Fmt.date(sm.start), onBack = a.back, subtitle = if (sm.title.isNotBlank()) Fmt.date(sm.start) else null, actions = {
-        RoundIconButton(Icons.Filled.Share, size = 52.dp) { shareGpx(ctx, trip) }
+        RoundIconButton(Icons.Filled.Image, size = 52.dp, desc = "Paylaşım kartı") { com.motoplay.app.util.TripTools.shareCard(ctx, trip, p.accent.toArgb()) }
+        Spacer(Modifier.width(8.dp))
+        RoundIconButton(Icons.Filled.Share, size = 52.dp, desc = "GPX") { shareGpx(ctx, trip) }
         Spacer(Modifier.width(8.dp))
         RoundIconButton(Icons.Filled.Delete, size = 52.dp, tint = p.danger) { confirmDelete = true }
     }) {
+        var replay by remember { mutableStateOf(false) }
+        var rIdx by remember { mutableIntStateOf(0) }
+        var rSpeed by remember { mutableIntStateOf(1) }
+        LaunchedEffect(replay, rSpeed) {
+            if (!replay) return@LaunchedEffect
+            val n = trip.points.size
+            val stepMs = (12_000L / n.coerceAtLeast(1)).coerceIn(8L, 120L)
+            while (replay && rIdx < n - 1) { delay(stepMs); rIdx = (rIdx + rSpeed).coerceAtMost(n - 1) }
+            replay = false
+        }
         if (trip.points.size > 1) {
             val c = trip.points[trip.points.size / 2]
             val ms = com.motoplay.app.ui.map.rememberMapState()
             LaunchedEffect(Unit) { ms.follow = false; delay(300); ms.fit(trip.points.map { it.lat to it.lon }) }
             Box(Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(22.dp))) {
                 OsmMap(Modifier.fillMaxSize(), Double.NaN, Double.NaN, dark = !p.isLight, accent = p.accent, interactive = true, state = ms, zoom = 13.0,
-                    route = trip.points, pins = listOf(
+                    route = trip.points, pins = (if (replay || rIdx > 0) listOf(com.motoplay.app.ui.map.MapPin(
+                        com.motoplay.app.data.Place("", trip.points[rIdx].lat, trip.points[rIdx].lon), com.motoplay.app.ui.map.PinKind.FRIEND)) else emptyList()) + listOf(
                         com.motoplay.app.ui.map.MapPin(com.motoplay.app.data.Place("Başlangıç", trip.points.first().lat, trip.points.first().lon), com.motoplay.app.ui.map.PinKind.FAV),
                         com.motoplay.app.ui.map.MapPin(com.motoplay.app.data.Place("Bitiş", trip.points.last().lat, trip.points.last().lon), com.motoplay.app.ui.map.PinKind.DEST)))
                 com.motoplay.app.ui.map.MapControls(ms, Modifier.align(Alignment.TopEnd).padding(10.dp), size = 44.dp, showHeading = false)
                 com.motoplay.app.ui.map.MapCredit(Modifier.align(Alignment.BottomEnd).padding(6.dp))
+                if (replay || rIdx > 0) {
+                    val pt = trip.points[rIdx]
+                    Column(Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Text("${pt.speed.roundToInt()} km/sa", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        Text("Yatış ${kotlin.math.abs(pt.lean).roundToInt()}° • ${if (pt.t > 0) Fmt.time(pt.t) else ""}", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RoundIconButton(if (replay) Icons.Filled.Pause else Icons.Filled.PlayArrow, size = 52.dp, filled = true, desc = "Tekrar oynat") {
+                    if (!replay && rIdx >= trip.points.size - 1) rIdx = 0
+                    replay = !replay
+                }
+                Slider(value = rIdx.toFloat(), onValueChange = { rIdx = it.toInt(); replay = false }, valueRange = 0f..(trip.points.size - 1).toFloat(),
+                    modifier = Modifier.weight(1f), colors = SliderDefaults.colors(thumbColor = p.accent, activeTrackColor = p.accent))
+                Text("${rSpeed}x", color = p.text, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(p.surface2)
+                    .clickable { rSpeed = when (rSpeed) { 1 -> 2; 2 -> 4; 4 -> 8; else -> 1 } }.padding(horizontal = 12.dp, vertical = 8.dp))
+            }
+            BigButton("Bu rotayı sür", Icons.Filled.Navigation, Modifier.fillMaxWidth(), color = Color(0xFF1E8E3E), height = 56.dp) {
+                val last = trip.points.last()
+                RideRepo.send(RideRepo.Command.StartNav(com.motoplay.app.data.Place(sm.title.ifBlank { "Rota sonu" }, last.lat, last.lon),
+                    com.motoplay.app.util.TripTools.viaPoints(trip.points)))
+                a.open(Screen.Drive)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

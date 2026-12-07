@@ -72,7 +72,7 @@ object Calc {
 
     fun period(trips: List<TripSummary>, days: Int): Period {
         val since = System.currentTimeMillis() - days * 86_400_000L
-        val t = trips.filter { it.start >= since }
+        val t = trips.filter { it.start >= since && !it.imported }
         return Period(t.sumOf { it.distanceM } / 1000.0, t.size, t.sumOf { it.movingMs }, t.maxOfOrNull { it.maxSpeed } ?: 0f)
     }
 }

@@ -51,50 +51,113 @@ import org.osmdroid.views.overlay.Polyline
 import org.osmdroid.views.overlay.ScaleBarOverlay
 
 // ------------------------------------------------------------------ Harita stilleri
+// Not: CARTO artık API anahtarı istiyor; tüm stiller anahtarsız kaynaklardan gelir.
 object MapStyles {
-    private fun carto(name: String, path: String) = XYTileSource(
-        name, 0, 20, 256, "@2x.png",
-        arrayOf("a", "b", "c", "d").map { "https://$it.basemaps.cartocdn.com/$path/" }.toTypedArray(),
-        "© OpenStreetMap © CARTO"
-    )
-
-    private class Esri : OnlineTileSourceBase(
-        "EsriUydu", 0, 19, 256, "",
-        arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"), "© Esri, Maxar"
-    ) {
+    /** ArcGIS (z/y/x) karo kaynağı. */
+    private class Arc(name: String, maxZ: Int, url: String, credit: String, ext: String = "") :
+        OnlineTileSourceBase(name, 0, maxZ, 256, ext, arrayOf(url), credit) {
         override fun getTileURLString(pMapTileIndex: Long): String =
             baseUrl + MapTileIndex.getZoom(pMapTileIndex) + "/" + MapTileIndex.getY(pMapTileIndex) + "/" + MapTileIndex.getX(pMapTileIndex)
     }
+    private const val AGS = "https://server.arcgisonline.com/ArcGIS/rest/services/"
+    private const val AGS2 = "https://services.arcgisonline.com/ArcGIS/rest/services/"
 
-    data class Style(val id: String, val label: String, val credit: String)
+    data class Style(val id: String, val label: String, val credit: String, val darkUi: Boolean = false)
 
     val styles = listOf(
-        Style("auto", "Otomatik (temaya göre)", "© OpenStreetMap © CARTO"),
-        Style("dark", "Gece", "© OpenStreetMap © CARTO"),
-        Style("voyager", "Gündüz", "© OpenStreetMap © CARTO"),
-        Style("light", "Sade açık", "© OpenStreetMap © CARTO"),
-        Style("osm", "Standart (OSM)", "© OpenStreetMap"),
-        Style("sat", "Uydu", "© Esri, Maxar"),
+        Style("auto", "Otomatik (temaya göre)", "© OpenStreetMap"),
+        Style("night", "Gece (detaylı)", "© OpenStreetMap", true),
+        Style("dark", "Gece (sade)", "© Esri, HERE, OSM", true),
+        Style("osm", "Gündüz (standart)", "© OpenStreetMap"),
+        Style("street", "Sokak (Esri)", "© Esri, HERE, OSM"),
+        Style("light", "Sade açık", "© Esri, HERE, OSM"),
+        Style("hot", "Canlı renkler", "© OpenStreetMap, HOT"),
+        Style("sat", "Uydu (etiketli)", "© Esri, Maxar", true),
         Style("topo", "Arazi", "© OpenStreetMap © OpenTopoMap"),
     )
 
     private val cache = HashMap<String, ITileSource>()
 
-    fun resolveId(id: String, dark: Boolean) = if (id == "auto") (if (dark) "dark" else "voyager") else id
+    fun resolveId(id: String, dark: Boolean): String {
+        val known = styles.any { it.id == id }
+        return if (id == "auto" || !known) (if (dark) "night" else "osm") else id
+    }
 
+    /** Ana karo kaynağı. */
     fun source(id: String): ITileSource = cache.getOrPut(id) {
         when (id) {
-            "dark" -> carto("CartoDark", "dark_all")
-            "voyager" -> carto("CartoVoyager", "rastertiles/voyager")
-            "light" -> carto("CartoLight", "light_all")
-            "sat" -> Esri()
+            "dark" -> Arc("EsriDarkGray", 16, AGS2 + "Canvas/World_Dark_Gray_Base/MapServer/tile/", "© Esri")
+            "street" -> Arc("EsriStreet", 19, AGS + "World_Street_Map/MapServer/tile/", "© Esri")
+            "light" -> Arc("EsriLightGray", 16, AGS2 + "Canvas/World_Light_Gray_Base/MapServer/tile/", "© Esri")
+            "sat" -> Arc("EsriUydu", 19, AGS + "World_Imagery/MapServer/tile/", "© Esri, Maxar")
+            "hot" -> XYTileSource("OsmHot", 0, 19, 256, ".png",
+                arrayOf("https://a.tile.openstreetmap.fr/hot/", "https://b.tile.openstreetmap.fr/hot/", "https://c.tile.openstreetmap.fr/hot/"), "© OSM HOT")
             "topo" -> XYTileSource("OpenTopo", 0, 17, 256, ".png",
                 arrayOf("https://a.tile.opentopomap.org/", "https://b.tile.opentopomap.org/", "https://c.tile.opentopomap.org/"), "© OpenTopoMap")
             else -> TileSourceFactory.MAPNIK
         }
     }
 
+    /** Üstüne bindirilen etiket katmanları (varsa). */
+    fun labels(id: String): List<ITileSource> = when (id) {
+        "dark" -> listOf(cache.getOrPut("darkref") { Arc("EsriDarkRef", 16, AGS2 + "Canvas/World_Dark_Gray_Reference/MapServer/tile/", "© Esri") })
+        "light" -> listOf(cache.getOrPut("lightref") { Arc("EsriLightRef", 16, AGS2 + "Canvas/World_Light_Gray_Reference/MapServer/tile/", "© Esri") })
+        "sat" -> listOf(
+            cache.getOrPut("trans") { Arc("EsriTrans", 19, AGS + "Reference/World_Transportation/MapServer/tile/", "© Esri") },
+            cache.getOrPut("places") { Arc("EsriPlaces", 19, AGS + "Reference/World_Boundaries_and_Places/MapServer/tile/", "© Esri") },
+        )
+        else -> emptyList()
+    }
+
+    /** "Gece (detaylı)": standart OSM karolarını koyu, okunaklı bir gece paletine çevirir. */
+    fun nightFilter(): android.graphics.ColorFilter {
+        val inv = android.graphics.ColorMatrix(floatArrayOf(
+            -1f, 0f, 0f, 0f, 255f,
+            0f, -1f, 0f, 0f, 255f,
+            0f, 0f, -1f, 0f, 255f,
+            0f, 0f, 0f, 1f, 0f,
+        ))
+        // ters çevirince kaybolan renk tonlarını 180° döndürerek geri getir (yollar turuncu/sarı kalır)
+        val hue = android.graphics.ColorMatrix(floatArrayOf(
+            -0.574f, 1.43f, 0.144f, 0f, 0f,
+            0.426f, 0.43f, 0.144f, 0f, 0f,
+            0.426f, 1.43f, -0.856f, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f,
+        ))
+        val sat = android.graphics.ColorMatrix().apply { setSaturation(0.55f) }
+        val dim = android.graphics.ColorMatrix(floatArrayOf(
+            0.86f, 0f, 0f, 0f, 0f,
+            0f, 0.9f, 0f, 0f, 0f,
+            0f, 0f, 1.0f, 0f, 6f,
+            0f, 0f, 0f, 1f, 0f,
+        ))
+        inv.postConcat(hue); inv.postConcat(sat); inv.postConcat(dim)
+        return android.graphics.ColorMatrixColorFilter(inv)
+    }
+
     fun credit(id: String) = styles.firstOrNull { it.id == id }?.credit ?: "© OpenStreetMap"
+
+    /** Görünen bölgeyi çevrimdışı kullanım için indirir. */
+    fun downloadArea(view: MapView, maxZoom: Int, onProgress: (Int, Int) -> Unit, onDone: (Boolean) -> Unit): Boolean = runCatching {
+        val bb = view.boundingBox
+        val z0 = view.zoomLevelDouble.toInt().coerceAtLeast(8)
+        val z1 = maxZoom.coerceAtMost(view.tileProvider.tileSource.maximumZoomLevel).coerceAtLeast(z0)
+        val cm = org.osmdroid.tileprovider.cachemanager.CacheManager(view)
+        cm.downloadAreaAsyncNoUI(view.context, bb, z0, z1, object : org.osmdroid.tileprovider.cachemanager.CacheManager.CacheManagerCallback {
+            override fun onTaskComplete() = onDone(true)
+            override fun onTaskFailed(errors: Int) = onDone(errors < 20)
+            override fun updateProgress(progress: Int, currentZoomLevel: Int, zoomMin: Int, zoomMax: Int) = onProgress(progress, -1)
+            override fun downloadStarted() {}
+            override fun setPossibleTilesInArea(total: Int) = onProgress(0, total)
+        })
+        true
+    }.getOrDefault(false)
+
+    fun estimateTiles(view: MapView, maxZoom: Int): Int {
+        val z0 = view.zoomLevelDouble.toInt().coerceAtLeast(8)
+        val z1 = maxZoom.coerceAtMost(view.tileProvider.tileSource.maximumZoomLevel).coerceAtLeast(z0)
+        return org.osmdroid.tileprovider.cachemanager.CacheManager.getTilesCoverage(view.boundingBox, z0, z1).size
+    }
 }
 
 // ------------------------------------------------------------------ Görünüm
@@ -164,7 +227,7 @@ private class MeOverlay : Overlay() {
     }
 }
 
-enum class PinKind { DEST, POI, FAV, SELECTED }
+enum class PinKind { DEST, POI, FAV, SELECTED, FRIEND }
 
 data class MapPin(val place: Place, val kind: PinKind = PinKind.POI)
 
@@ -203,6 +266,7 @@ private class MapHandle(val view: MotoMapView) {
     var route: Polyline? = null
     var routeKey: List<TripPoint>? = null
     var styleId: String? = null
+    val labelLayers = ArrayList<org.osmdroid.views.overlay.TilesOverlay>()
     var lastFollow = 0L
     var accent = 0
 }
@@ -265,8 +329,9 @@ fun OsmMap(
         if (showScale) {
             val d = ctx.resources.displayMetrics.density
             handle.view.overlays.add(ScaleBarOverlay(handle.view).apply {
-                setAlignBottom(true); setUnitsOfMeasure(ScaleBarOverlay.UnitsOfMeasure.metric)
-                setScaleBarOffset((16 * d).toInt(), (20 * d).toInt())
+                setUnitsOfMeasure(ScaleBarOverlay.UnitsOfMeasure.metric)
+                setScaleBarOffset((16 * d).toInt(), (16 * d).toInt())
+                setTextSize(12f * d)
             })
         }
         handle.view.onResume()
@@ -277,6 +342,17 @@ fun OsmMap(
         if (handle.styleId != styleId) {
             handle.styleId = styleId
             mv.setTileSource(MapStyles.source(styleId))
+            mv.overlayManager.tilesOverlay.setColorFilter(if (styleId == "night") MapStyles.nightFilter() else null)
+            handle.labelLayers.forEach { mv.overlays.remove(it) }
+            handle.labelLayers.clear()
+            MapStyles.labels(styleId).forEach { src ->
+                val prov = org.osmdroid.tileprovider.MapTileProviderBasic(mv.context, src)
+                val ov = org.osmdroid.views.overlay.TilesOverlay(prov, mv.context).apply {
+                    loadingBackgroundColor = AColor.TRANSPARENT; setLoadingLineColor(AColor.TRANSPARENT)
+                }
+                prov.tileRequestCompleteHandlers.add(mv.tileRequestCompleteHandler)
+                handle.labelLayers.add(ov); mv.overlays.add(0, ov)
+            }
             mv.overlayManager.tilesOverlay.setLoadingBackgroundColor(if (dark) 0xFF111214.toInt() else 0xFFE8E8E8.toInt())
             mv.overlayManager.tilesOverlay.setLoadingLineColor(if (dark) 0xFF1A1B1E.toInt() else 0xFFDDDDDD.toInt())
         }
@@ -333,8 +409,9 @@ fun OsmMap(
                         PinKind.DEST, PinKind.SELECTED -> R.drawable.ic_pin_dest
                         PinKind.FAV -> R.drawable.ic_pin_fav
                         PinKind.POI -> R.drawable.ic_map_pin
+                        PinKind.FRIEND -> R.drawable.ic_pin_friend
                     })
-                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                    if (pin.kind == PinKind.FRIEND) setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER) else setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                     setInfoWindow(null)
                     setOnMarkerClickListener { _, _ -> pinClick?.invoke(pin.place); true }
                 }
@@ -351,6 +428,8 @@ fun MapControls(state: MapState, modifier: Modifier = Modifier, size: Dp = 50.dp
     val p = LocalPalette.current
     val st by Store.settings.collectAsState()
     var layers by remember { mutableStateOf(false) }
+    var offline by remember { mutableStateOf(false) }
+    if (offline) OfflineDialog(state) { offline = false }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
             RoundIconButton(Icons.Filled.Layers, size = size, desc = "Harita stili") { layers = true }
@@ -362,6 +441,12 @@ fun MapControls(state: MapState, modifier: Modifier = Modifier, size: Dp = 50.dp
                         onClick = { Store.updateSettings { it.copy(mapStyle = s.id) }; layers = false },
                     )
                 }
+                androidx.compose.material3.HorizontalDivider(color = p.stroke)
+                DropdownMenuItem(
+                    text = { Text("Bu bölgeyi çevrimdışı indir", color = p.text) },
+                    leadingIcon = { Icon(Icons.Filled.DownloadForOffline, null, tint = p.accent) },
+                    onClick = { layers = false; offline = true },
+                )
             }
         }
         if (showHeading) RoundIconButton(if (state.headingUp) Icons.Filled.Navigation else Icons.Filled.Explore, size = size, desc = "Yön",
@@ -382,4 +467,54 @@ fun MapCredit(modifier: Modifier = Modifier) {
     val st by Store.settings.collectAsState()
     Text(MapStyles.credit(MapStyles.resolveId(st.mapStyle, !p.isLight)), color = Color.White, fontSize = 9.sp,
         modifier = modifier.clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 6.dp, vertical = 2.dp))
+}
+
+/** Görünen bölgeyi çevrimdışı kullanım için indirme penceresi. */
+@Composable
+private fun OfflineDialog(state: MapState, onClose: () -> Unit) {
+    val p = LocalPalette.current
+    val view = state.view
+    var maxZ by remember { mutableIntStateOf(16) }
+    var total by remember { mutableIntStateOf(0) }
+    var done by remember { mutableIntStateOf(-1) }
+    var finished by remember { mutableStateOf<Boolean?>(null) }
+    var blocked by remember { mutableStateOf(false) }
+    val est = remember(maxZ, view) { view?.let { runCatching { MapStyles.estimateTiles(it, maxZ) }.getOrDefault(0) } ?: 0 }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { if (done < 0 || finished != null) onClose() },
+        containerColor = p.surface,
+        title = { Text("Çevrimdışı harita", color = p.text) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when {
+                    view == null -> Text("Harita hazır değil.", color = p.muted)
+                    blocked -> Text("Bu harita stili toplu indirmeye izin vermiyor. Katmanlardan \"Sokak (Esri)\" ya da \"Uydu\" seçip tekrar dene.", color = p.text)
+                    finished != null -> Text(if (finished == true) "İndirme tamamlandı. Bu bölge internet olmadan da görünecek." else "Bazı parçalar indirilemedi. Tekrar deneyebilirsin.", color = p.text)
+                    done >= 0 -> {
+                        Text("İndiriliyor… $done / ${if (total > 0) total else est}", color = p.text)
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { if ((if (total > 0) total else est) > 0) done.toFloat() / (if (total > 0) total else est) else 0f },
+                            modifier = Modifier.fillMaxWidth(), color = p.accent, trackColor = p.track)
+                    }
+                    else -> {
+                        Text("Ekranda görünen bölge, seçilen yakınlığa kadar indirilecek. Seçili harita stili kullanılır.", color = p.muted, fontSize = 14.sp)
+                        Text("Detay seviyesi: $maxZ", color = p.text)
+                        androidx.compose.material3.Slider(value = maxZ.toFloat(), onValueChange = { maxZ = it.toInt() }, valueRange = 12f..17f, steps = 4,
+                            colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = p.accent, activeTrackColor = p.accent))
+                        Text("Yaklaşık $est parça (~${est * 15 / 1024 + 1} MB)", color = if (est > 12000) p.danger else p.muted, fontSize = 13.sp)
+                        if (est > 12000) Text("Alan çok büyük; haritayı yakınlaştır veya detay seviyesini düşür.", color = p.danger, fontSize = 13.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (view != null && done < 0 && est in 1..12000) androidx.compose.material3.TextButton(onClick = {
+                done = 0
+                val ok = MapStyles.downloadArea(view, maxZ, { prog, tot -> if (tot > 0) total = tot else done = prog }) { r -> finished = r }
+                if (!ok) { finished = false; blocked = true }
+            }) { Text("İndir", color = p.accent) }
+            else if (finished != null || view == null) androidx.compose.material3.TextButton(onClick = onClose) { Text("Tamam", color = p.accent) }
+        },
+        dismissButton = { if (done < 0) androidx.compose.material3.TextButton(onClick = onClose) { Text("Vazgeç", color = p.muted) } },
+    )
 }

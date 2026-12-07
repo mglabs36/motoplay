@@ -393,7 +393,8 @@ fun ThemesScreen() {
                     .clickable { Store.updateSettings { it.copy(accentArgb = c) } })
             }
         }
-        ChoiceRow("Gösterge stili", GaugeStyle.entries.toList(), st.gaugeStyle, { it.label }) { g -> Store.updateSettings { it.copy(gaugeStyle = g) } }
+        SectionTitle("HIZ GÖSTERGESİ (${GaugeStyle.entries.size} STİL)")
+        com.motoplay.app.ui.widgets.GaugePicker(st.gaugeStyle) { g -> Store.updateSettings { it.copy(gaugeStyle = g) } }
         SliderRow("Gösterge üst sınırı", st.gaugeMax.toFloat(), 120f..320f, 9, { "${it.roundToInt()} km/sa" }) { v -> Store.updateSettings { it.copy(gaugeMax = (v / 20).roundToInt() * 20) } }
         SectionTitle("GECE / GÜNDÜZ")
         SwitchRow("Otomatik gece-gündüz", "Gün doğumu/batımına göre gündüz teması ile seçili tema arasında geçer", st.autoDayNight, Icons.Filled.Brightness4) { v ->
@@ -401,6 +402,10 @@ fun ThemesScreen() {
         }
         if (st.autoDayNight) ChoiceRow("Gündüz teması", Palettes.all.filter { it.isLight } + st.customThemes.map { Palettes.fromCustom(it) },
             Palettes.find(st.dayThemeId, st.customThemes), { it.name }) { pal -> Store.updateSettings { it.copy(dayThemeId = pal.id) } }
+        SectionTitle("HAREKETLİ ARKA PLAN")
+        ChoiceRow("Arka plan efekti", listOf("none", "particles", "lines", "aurora", "grid"), st.bgAnim,
+            { when (it) { "particles" -> "Parçacıklar"; "lines" -> "Hız çizgileri"; "aurora" -> "Aurora"; "grid" -> "Retro ızgara"; else -> "Kapalı" } }) { v -> Store.updateSettings { it.copy(bgAnim = v) } }
+        SwitchRow("Kart açılış animasyonu", "Sayfa açılınca kartlar sırayla belirir", st.cardAnim, Icons.Filled.Animation) { v -> Store.updateSettings { it.copy(cardAnim = v) } }
         SectionTitle("SAYFA GEÇİŞLERİ")
         ChoiceRow("Geçiş animasyonu", Transition.entries.toList(), st.transition, { it.label }) { t -> Store.updateSettings { it.copy(transition = t) } }
         ChoiceRow("Sayfa göstergesi", IndicatorStyle.entries.toList(), st.indicator, { it.label }) { t -> Store.updateSettings { it.copy(indicator = t) } }
@@ -556,6 +561,7 @@ fun SettingsScreen() {
             if (st.speedLimitAlerts) SliderRow("Uyarı toleransı", st.speedTolerance.toFloat(), 0f..20f, 0, { "+${it.roundToInt()} km/sa" }) { v -> Store.updateSettings { it.copy(speedTolerance = v.roundToInt()) } }
             SwitchRow("Hız kamerası uyarısı", "Yaklaşınca sesli ve görsel uyarı", st.cameraAlerts, Icons.Filled.CameraAlt) { v -> Store.updateSettings { it.copy(cameraAlerts = v) } }
             SwitchRow("Yağmur uyarısı", "Sürüşteyken 2 saat içinde yağmur bekleniyorsa", st.rainAlerts, Icons.Filled.Umbrella) { v -> Store.updateSettings { it.copy(rainAlerts = v) } }
+            SwitchRow("Keskin viraj uyarısı", "Navigasyon açıkken, 35 km/sa üstünde önceden sesli uyarı", st.curveAlerts, Icons.Filled.Turnslight) { v -> Store.updateSettings { it.copy(curveAlerts = v) } }
         }
         SettingsGroup("Yatış ve G-kuvveti", footer = "Kalibrasyon: telefon tutucudayken ve motor dik dururken (yan sehpada değil) yap.") {
             SettingRow("Yatış açısını sıfırla", "Şu anki duruşu 0° kabul et", Icons.Filled.CenterFocusStrong, onClick = { RideRepo.send(RideRepo.Command.CalibrateLean); ctx.toast("Sıfırlandı") })
@@ -573,7 +579,14 @@ fun SettingsScreen() {
             SettingRow("Düzen ve profiller", null, Icons.Filled.Dashboard, onClick = { a.open(Screen.Layout) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
         }
         SettingsGroup("Navigasyon") {
+            ChoiceRow("Rota tercihi", com.motoplay.app.net.OsmApi.routePrefs.map { it.first }, st.routePref,
+                { id -> com.motoplay.app.net.OsmApi.routePrefs.first { it.first == id }.second }) { v -> Store.updateSettings { it.copy(routePref = v) } }
             ChoiceRow("Yol tarifi uygulaması", NavApp.entries.toList(), st.navApp, { it.label }) { n -> Store.updateSettings { it.copy(navApp = n) } }
+        }
+        SettingsGroup("Kumanda ve dokunma", footer = "Gidon kumandası: sağ/sol = sayfa, orta = sesli komut, yukarı = oynat/duraklat, aşağı = sonraki şarkı, X/F1 = dokunma kilidi.") {
+            SwitchRow("Bluetooth gidon kumandası", "Yön tuşlu kumandalar ve klavyeler", st.remoteKeys, Icons.Filled.SettingsRemote) { v -> Store.updateSettings { it.copy(remoteKeys = v) } }
+            SwitchRow("Ses tuşlarıyla sayfa değiştir", "Panel açıkken ses + / − sayfa çevirir", st.volumeKeysPages, Icons.Filled.VolumeUp) { v -> Store.updateSettings { it.copy(volumeKeysPages = v) } }
+            SwitchRow("Sürüşte otomatik dokunma kilidi", "25 km/sa üstünde ekran kilitlenir, durunca açılır", st.touchLockAuto, Icons.Filled.LockClock) { v -> Store.updateSettings { it.copy(touchLockAuto = v) } }
         }
         SettingsGroup("Bluetooth (kask interkomu)") {
             SwitchRow("Bağlanınca MotoPlay'i aç", st.btDeviceName?.let { "Cihaz: $it" } ?: "Önce cihaz seç", st.btAutoOpen, Icons.Filled.Bluetooth) { v ->

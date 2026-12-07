@@ -30,6 +30,10 @@ sealed interface Screen {
     data object NotifApps : Screen
     data object BikeEdit : Screen
     data class ThemeEditor(val id: String?) : Screen
+    data object Group : Screen
+    data object Stats : Screen
+    data object Expenses : Screen
+    data object Docs : Screen
 }
 
 class AppActions(

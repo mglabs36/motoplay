@@ -35,14 +35,35 @@ enum class WidgetType(val title: String, val sizes: List<Pair<Int, Int>>) {
     LAP_TIMER("Tur zamanlayıcı", listOf(2 to 1, 2 to 2)),
     NAV_ETA("Rota / varış", listOf(2 to 1, 4 to 1, 2 to 2)),
     SUN("Gün ışığı", listOf(1 to 1)),
-    NOTIFICATIONS("Bildirimler", listOf(2 to 1, 2 to 2, 4 to 1));
+    NOTIFICATIONS("Bildirimler", listOf(2 to 1, 2 to 2, 4 to 1)),
+    SPEED_SPORT("Hız • Spor LED", listOf(1 to 1, 2 to 1, 2 to 2, 4 to 2, 2 to 4)),
+    SPEED_CLASSIC("Hız • Klasik krom", listOf(1 to 1, 2 to 1, 2 to 2, 4 to 2, 2 to 4)),
+    SPEED_RING("Hız • Halka", listOf(1 to 1, 2 to 1, 2 to 2, 4 to 2, 2 to 4)),
+    SPEED_LCD("Hız • Retro LCD", listOf(1 to 1, 2 to 1, 2 to 2, 4 to 2)),
+    SPEED_HUD("Hız • HUD şerit", listOf(1 to 1, 2 to 1, 2 to 2, 2 to 4)),
+    SPEED_NEON("Hız • Neon", listOf(1 to 1, 2 to 1, 2 to 2, 4 to 2, 2 to 4)),
+    SPEED_CHRONO("Hız • Kronograf", listOf(1 to 1, 2 to 1, 2 to 2, 4 to 2, 2 to 4)),
+    SPEED_RACE("Hız • Yarış ışıkları", listOf(2 to 1, 2 to 2, 4 to 1, 4 to 2)),
+    SPEED_GRAPH("Hız grafiği", listOf(2 to 1, 4 to 1, 2 to 2, 4 to 2)),
+    LEAN_GRAPH("Yatış grafiği", listOf(2 to 1, 4 to 1, 2 to 2)),
+    ACCEL("İvme / fren", listOf(1 to 1, 2 to 1, 2 to 2)),
+    ELEVATION("Rakım profili", listOf(2 to 1, 4 to 1, 2 to 2)),
+    TEMP("Sıcaklık", listOf(1 to 1, 2 to 1)),
+    WIND("Rüzgar", listOf(1 to 1, 2 to 2)),
+    HEADING_TAPE("Yön şeridi", listOf(2 to 1, 4 to 1)),
+    NEXT_TURN("Sıradaki dönüş", listOf(1 to 1, 2 to 1, 2 to 2)),
+    CORNERS("Viraj sayacı", listOf(1 to 1, 2 to 1)),
+    TODAY("Bugün", listOf(1 to 1, 2 to 1)),
+    RANGE_GAUGE("Menzil göstergesi", listOf(1 to 1, 2 to 2)),
+    GROUP("Grup sürüşü", listOf(2 to 1, 2 to 2, 4 to 1));
 
     val category: String get() = when (this) {
-        SPEED, LEAN, MAX_LEAN, GFORCE, ZERO_TO_100, LAP_TIMER, MAX_SPEED, AVG_SPEED -> "Sürüş"
-        MAP, NAV_ETA, NAV_SHORTCUTS, SPEED_LIMIT, COMPASS, ALTITUDE, PARK -> "Navigasyon"
-        MUSIC, CONTACTS, NOTIFICATIONS -> "Medya ve iletişim"
-        FUEL, MAINTENANCE, ODOMETER, TRIP_METER, RECORD, RIDE_TIME, DISTANCE -> "Motor ve kayıt"
-        WEATHER, SUN, CLOCK, BATTERY -> "Bilgi"
+        SPEED, SPEED_SPORT, SPEED_CLASSIC, SPEED_RING, SPEED_LCD, SPEED_HUD, SPEED_NEON, SPEED_CHRONO, SPEED_RACE -> "Hız göstergeleri"
+        LEAN, MAX_LEAN, GFORCE, ZERO_TO_100, LAP_TIMER, MAX_SPEED, AVG_SPEED, SPEED_GRAPH, LEAN_GRAPH, ACCEL, CORNERS -> "Sürüş"
+        MAP, NAV_ETA, NAV_SHORTCUTS, SPEED_LIMIT, COMPASS, ALTITUDE, PARK, HEADING_TAPE, NEXT_TURN, ELEVATION -> "Navigasyon"
+        MUSIC, CONTACTS, NOTIFICATIONS, GROUP -> "Medya ve iletişim"
+        FUEL, MAINTENANCE, ODOMETER, TRIP_METER, RECORD, RIDE_TIME, DISTANCE, TODAY, RANGE_GAUGE -> "Motor ve kayıt"
+        WEATHER, SUN, CLOCK, BATTERY, TEMP, WIND -> "Bilgi"
         SOS -> "Güvenlik"
     }
 
@@ -77,6 +98,26 @@ enum class WidgetType(val title: String, val sizes: List<Pair<Int, Int>>) {
         NAV_ETA -> "Hedef, kalan km, varış saati"
         SUN -> "Gün batımına kalan süre"
         NOTIFICATIONS -> "WhatsApp, Telegram vb. son bildirimler"
+        SPEED_SPORT -> "270° LED segmentli spor gösterge"
+        SPEED_CLASSIC -> "Krom çerçeveli beyaz kadran, ibre"
+        SPEED_RING -> "İnce halka ve sade büyük rakam"
+        SPEED_LCD -> "Eski tip yeşil LCD, 7 segment"
+        SPEED_HUD -> "Savaş uçağı gibi kayan hız şeridi"
+        SPEED_NEON -> "Parlayan çift neon halka"
+        SPEED_CHRONO -> "Saat kadranı, maks. hız ve yatış alt kadranları"
+        SPEED_RACE -> "Vites ışıkları ve dev rakam"
+        SPEED_GRAPH -> "Son 2 dakikanın hız grafiği"
+        LEAN_GRAPH -> "Son 2 dakikanın sol/sağ yatış grafiği"
+        ACCEL -> "Anlık hızlanma ve frenleme"
+        ELEVATION -> "Rakım grafiği, tırmanış ve iniş"
+        TEMP -> "Termometre: sıcaklık ve hissedilen"
+        WIND -> "Rüzgar yönü ve şiddeti, gidişe göre"
+        HEADING_TAPE -> "Uçak tipi kayan pusula şeridi"
+        NEXT_TURN -> "Büyük dönüş oku ve mesafe"
+        CORNERS -> "Bu sürüşte alınan viraj sayısı"
+        TODAY -> "Bugün gidilen toplam km ve süre"
+        RANGE_GAUGE -> "Depo ve kalan menzil göstergesi"
+        GROUP -> "Gruptaki arkadaşların uzaklığı"
     }
 }
 
@@ -88,7 +129,11 @@ data class DashPage(val id: String = newId(), val name: String, val icon: PageIc
 
 data class LayoutProfile(val id: String = newId(), val name: String, val pages: List<DashPage>)
 
-enum class GaugeStyle(val label: String) { DIGITAL("Dijital"), ANALOG("Analog ibre"), BAR("Bar") }
+enum class GaugeStyle(val label: String, val round: Boolean) {
+    DIGITAL("Dijital", false), ANALOG("Analog ibre", true), BAR("Bar", false),
+    SPORT("Spor LED", true), CLASSIC("Klasik krom", true), RING("Halka", true), LCD("Retro LCD", false),
+    TAPE("HUD şerit", false), NEON("Neon", true), CHRONO("Kronograf", true), RACE("Yarış ışıkları", false),
+}
 enum class Transition(val label: String) { SLIDE("Kayma"), FADE("Solma"), CUBE("3D küp"), ZOOM("Yakınlaşma") }
 enum class IndicatorStyle(val label: String) { DOTS("Sayfa noktaları"), DOCK("Yan dock simgeleri"), BOTH("İkisi de") }
 enum class NavApp(val label: String) { GOOGLE("Google Haritalar"), WAZE("Waze"), OSMAND("Yandex / diğer") }
@@ -183,7 +228,30 @@ data class AppSettings(
     val customThemes: List<CustomTheme> = emptyList(),
     val recentPlaces: List<Place> = emptyList(),
     val rotationHint: Boolean = true,
+    // v5
+    val riderName: String = "",
+    val groupMyId: String = "",
+    val groupCode: String? = null,
+    val liveTopic: String? = null,
+    val liveSharing: Boolean = false,
+    val liveIntervalSec: Int = 30,
+    val routePref: String = "fast",
+    val curveAlerts: Boolean = true,
+    val remoteKeys: Boolean = true,
+    val volumeKeysPages: Boolean = false,
+    val bgAnim: String = "none",
+    val cardAnim: Boolean = true,
+    val docs: List<DocItem> = emptyList(),
+    val expenses: List<Expense> = emptyList(),
+    val docsWarnedDay: Int = 0,
+    val touchLockAuto: Boolean = false,
 )
+
+/** Sigorta, muayene, ehliyet gibi süresi dolan belgeler. */
+data class DocItem(val id: String = newId(), val name: String, val expiry: Long, val note: String = "")
+
+/** Motor masrafı. category: Yakıt, Bakım, Parça, Ekipman, Sigorta, Vergi, Diğer */
+data class Expense(val id: String = newId(), val time: Long, val category: String, val amount: Float, val note: String = "")
 
 /** Kullanıcının sıfırdan oluşturduğu tema. Renkler ARGB. */
 data class CustomTheme(
@@ -244,3 +312,6 @@ data class TripSummary(
 )
 
 data class Trip(val summary: TripSummary, val points: List<TripPoint>)
+
+/** GPX ile içe aktarılan (sürülmemiş) rota mı? İstatistiklere katılmaz. */
+val TripSummary.imported: Boolean get() = id.startsWith("gpx")

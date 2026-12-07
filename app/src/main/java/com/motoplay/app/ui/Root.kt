@@ -83,6 +83,29 @@ fun MotoPlayRoot(voiceText: MutableState<String?>, onVoice: () -> Unit, onOnboar
                 goPage = { i -> stack.clear(); scope.launch { pagerState.animateScrollToPage(i) } },
             )
         }
+        LaunchedEffect(stack.size) { RemoteKeys.onDashboard = stack.isEmpty() && !editing }
+        LaunchedEffect(Unit) {
+            RemoteKeys.events.collect { ev ->
+                when (ev) {
+                    RemoteKeys.Act.NEXT_PAGE -> if (stack.isEmpty()) pagerState.animateScrollToPage((pagerState.currentPage + 1) % pageCount.coerceAtLeast(1))
+                    RemoteKeys.Act.PREV_PAGE -> if (stack.isEmpty()) pagerState.animateScrollToPage((pagerState.currentPage - 1 + pageCount) % pageCount.coerceAtLeast(1))
+                    RemoteKeys.Act.VOICE -> onVoice()
+                    RemoteKeys.Act.BACK -> if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex)
+                    else -> {}
+                }
+            }
+        }
+        val pending by PendingOpen.target.collectAsState()
+        LaunchedEffect(pending, st.onboarded) {
+            val t = pending ?: return@LaunchedEffect
+            if (!st.onboarded) return@LaunchedEffect
+            PendingOpen.target.value = null
+            when (t) {
+                "nav" -> { stack.clear(); stack.add(Screen.Navigation) }
+                "record" -> { stack.clear(); if (!RideRepo.state.value.recording) RideRepo.send(RideRepo.Command.StartRecording) }
+                "group" -> { stack.clear(); stack.add(Screen.Group) }
+            }
+        }
         BackHandler(enabled = stack.isNotEmpty() || editing) {
             if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) else editing = false
         }
@@ -118,6 +141,7 @@ fun MotoPlayRoot(voiceText: MutableState<String?>, onVoice: () -> Unit, onOnboar
                 NotifBanner(Modifier.align(Alignment.TopEnd))
                 RotationHint(Modifier.align(Alignment.BottomCenter))
                 CallOverlay()
+                TouchLockOverlay()
                 CrashOverlay()
                 AnimatedVisibility(splash, enter = fadeIn(), exit = fadeOut(tween(500))) { Splash() }
             }
@@ -155,6 +179,10 @@ private fun ScreenFor(s: Screen) {
         Screen.About -> AboutScreen()
         Screen.Quick -> QuickSettingsScreen()
         Screen.Backup -> BackupScreen()
+        Screen.Group -> GroupScreen()
+        Screen.Stats -> StatsScreen()
+        Screen.Expenses -> ExpensesScreen()
+        Screen.Docs -> DocsScreen()
     }
 }
 

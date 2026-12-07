@@ -103,6 +103,10 @@ fun QuickSettingsScreen() {
             T("Yağmur uyarısı", Icons.Filled.Umbrella, st.rainAlerts) { Store.updateSettings { it.copy(rainAlerts = !it.rainAlerts) } },
             T("Titreşim", Icons.Filled.Vibration, st.haptics) { Store.updateSettings { it.copy(haptics = !it.haptics) } },
             T("Park kaydet", Icons.Filled.LocalParking, false) { RideRepo.send(RideRepo.Command.SaveParking) },
+            T("Dokunma kilidi", Icons.Filled.Lock, false, "Kilide basılı tutarak aç") { a.back(); com.motoplay.app.ui.TouchLock.toggle() },
+            T("Oto. kilit", Icons.Filled.LockClock, st.touchLockAuto, "25 km/sa üstü") { Store.updateSettings { it.copy(touchLockAuto = !it.touchLockAuto) } },
+            T("Viraj uyarısı", Icons.Filled.Turnslight, st.curveAlerts) { Store.updateSettings { it.copy(curveAlerts = !it.curveAlerts) } },
+            T("Grup sürüşü", Icons.Filled.Groups, st.groupCode != null, st.groupCode) { a.back(); a.open(Screen.Group) },
             T("Yatışı sıfırla", Icons.Filled.CenterFocusStrong, false) { RideRepo.send(RideRepo.Command.CalibrateLean) },
             T("HUD modu", Icons.Filled.Flip, false) { a.back(); a.open(Screen.Hud) },
             T("Konum paylaş", Icons.Filled.Share, false) {

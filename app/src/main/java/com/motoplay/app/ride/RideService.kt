@@ -600,7 +600,8 @@ class RideService : Service(), SensorEventListener, LocationListener {
         val la = loc.latitude; val lo = loc.longitude
         val br = if (smoothedSpeed > 10f && loc.hasBearing()) loc.bearing else null
         routeJob = scope.launch {
-            runCatching { OsmApi.route(la, lo, dest.lat, dest.lon, br) }.onSuccess { r -> setRoute(r) }.onFailure {
+            val via = RideRepo.state.value.waypoints.map { it.lat to it.lon }
+            runCatching { OsmApi.route(la, lo, dest.lat, dest.lon, br, via, Store.settings.value.routePref) }.onSuccess { r -> setRoute(r) }.onFailure {
                 RideRepo.update { it.copy(routeLoading = false) }
                 if (routePts.isEmpty()) RideRepo.alert("Rota alınamadı, tekrar denenecek", AlertKind.WARN)
             }
@@ -639,17 +640,29 @@ class RideService : Service(), SensorEventListener, LocationListener {
             arrive(dest.name)
             return
         }
+        s.waypoints.firstOrNull()?.let { w ->
+            val dW = Geo.distanceM(loc.latitude, loc.longitude, w.lat, w.lon)
+            // geçildiyse: çok yakın ya da sonraki durağa, bu duraktan daha yakın
+            val passed = s.waypoints.getOrNull(1)?.let { n ->
+                dW < 400f && Geo.distanceM(loc.latitude, loc.longitude, n.lat, n.lon) < Geo.distanceM(w.lat, w.lon, n.lat, n.lon) - 50f
+            } ?: false
+            if (dW < 120f || passed) {
+                RideRepo.update { it.copy(waypoints = it.waypoints.drop(1)) }
+                if (!w.name.startsWith("Rota noktası")) { RideRepo.alert("Durak geçildi: ${w.name}"); Speaker.say("Ara durağa ulaştınız") }
+            }
+        }
         if (routePts.isEmpty()) {
             if (routeJob?.isActive != true && now - routeAt > 15_000) fetchRoute(null)
             return
         }
         updateGuide(now, firstTime = false)
+        checkCurves()
     }
 
     private fun arrive(name: String) {
         routeJob?.cancel()
         routePts = emptyList(); steps = emptyList()
-        RideRepo.update { it.copy(destination = null, route = emptyList(), destRemainingM = null, destEtaMs = null, nav = null, routeLoading = false) }
+        RideRepo.update { it.copy(destination = null, waypoints = emptyList(), curveAheadM = null, route = emptyList(), destRemainingM = null, destEtaMs = null, nav = null, routeLoading = false) }
         RideRepo.alert("$name: hedefe ulaştın")
         Speaker.say("Hedefinize ulaştınız")
     }
@@ -713,6 +726,41 @@ class RideService : Service(), SensorEventListener, LocationListener {
                 ),
             )
         }
+    }
+
+    private val warnedCurves = HashSet<Int>()
+
+    /** Rotada önümüzdeki 120-450 m içinde keskin viraj varsa önceden uyarır. */
+    private fun checkCurves() {
+        if (!Store.settings.value.curveAlerts || routePts.size < 3 || smoothedSpeed < 35f) {
+            if (RideRepo.state.value.curveAheadM != null) RideRepo.update { it.copy(curveAheadM = null) }
+            return
+        }
+        val base = cum[posIdx]
+        fun idxAt(d: Double): Int { var i = posIdx; while (i < routePts.size - 1 && cum[i] - base < d) i++; return i }
+        fun brg(a: Int, b: Int): Double = Math.toDegrees(Math.atan2(
+            (routePts[b].second - routePts[a].second) * Math.cos(Math.toRadians(routePts[a].first)), routePts[b].first - routePts[a].first))
+        val look = if (smoothedSpeed > 80f) 450.0 else 300.0
+        var d = 120.0
+        var found: Pair<Int, Double>? = null
+        while (d <= look) {
+            val i0 = idxAt(d - 50); val i1 = idxAt(d); val i2 = idxAt(d + 50)
+            if (i2 <= i1 || i1 <= i0) { d += 25; continue }
+            var ang = Math.abs(brg(i1, i2) - brg(i0, i1)); if (ang > 180) ang = 360 - ang
+            if (ang >= 70) { found = i1 to (cum[i1] - base); break }
+            d += 25
+        }
+        // sıradaki manevra zaten bir dönüşse (kavşak) virajı ayrıca söyleme
+        val nav = RideRepo.state.value.nav
+        val f = found
+        if (f != null && (nav == null || Math.abs(nav.distToStepM - f.second) > 80)) {
+            RideRepo.update { it.copy(curveAheadM = f.second.toFloat()) }
+            val key = f.first / 8
+            if (warnedCurves.add(key)) {
+                RideRepo.alert("Keskin viraj ${f.second.toInt()} m ileride", AlertKind.WARN)
+                Speaker.say("Dikkat, keskin viraj", force = true)
+            }
+        } else if (RideRepo.state.value.curveAheadM != null) RideRepo.update { it.copy(curveAheadM = null) }
     }
 
     private fun handleCrash(now: Long, countdownSec: Int) {
@@ -793,10 +841,11 @@ class RideService : Service(), SensorEventListener, LocationListener {
         }
     }
 
-    private fun startDestination(p: Place, record: Boolean) {
+    private fun startDestination(p: Place, record: Boolean, via: List<Place> = emptyList()) {
         routeJob?.cancel()
         routePts = emptyList(); steps = emptyList(); routeAt = 0L; routeFetchedRemaining = 0.0; distSinceRoute = 0.0
-        RideRepo.update { it.copy(destination = p, route = emptyList(), destRemainingM = null, destEtaMs = null, routeLoading = true, nav = null) }
+        warnedCurves.clear()
+        RideRepo.update { it.copy(destination = p, waypoints = via, route = emptyList(), destRemainingM = null, destEtaMs = null, routeLoading = true, nav = null) }
         if (record) {
             tripTitle = p.name
             if (!RideRepo.state.value.recording) startRecording(auto = false)
@@ -843,11 +892,20 @@ class RideService : Service(), SensorEventListener, LocationListener {
             RideRepo.Command.StopLaps -> RideRepo.update { it.copy(lapLine = null) }
             RideRepo.Command.ResetG -> RideRepo.update { it.copy(maxAccelG = 0f, maxBrakeG = 0f, maxLatG = 0f) }
             is RideRepo.Command.SetDestination -> startDestination(c.place, record = false)
-            is RideRepo.Command.StartNav -> startDestination(c.place, record = true)
+            is RideRepo.Command.StartNav -> startDestination(c.place, record = true, via = c.via)
+            is RideRepo.Command.AddWaypoint -> {
+                RideRepo.update { it.copy(waypoints = it.waypoints + c.place) }
+                RideRepo.alert("Durak eklendi: ${c.place.name}")
+                if (RideRepo.state.value.destination != null) fetchRoute("Rota durakla yeniden hesaplanıyor")
+            }
+            RideRepo.Command.ClearWaypoints -> {
+                RideRepo.update { it.copy(waypoints = emptyList()) }
+                if (RideRepo.state.value.destination != null) fetchRoute(null)
+            }
             RideRepo.Command.ClearDestination -> {
                 routeJob?.cancel()
                 routePts = emptyList(); steps = emptyList()
-                RideRepo.update { it.copy(destination = null, route = emptyList(), destRemainingM = null, destEtaMs = null, routeLoading = false, nav = null) }
+                RideRepo.update { it.copy(destination = null, waypoints = emptyList(), curveAheadM = null, route = emptyList(), destRemainingM = null, destEtaMs = null, routeLoading = false, nav = null) }
                 Speaker.say("Navigasyon sonlandırıldı")
             }
             RideRepo.Command.ToggleNavVoice -> RideRepo.update { it.copy(navVoice = !it.navVoice) }

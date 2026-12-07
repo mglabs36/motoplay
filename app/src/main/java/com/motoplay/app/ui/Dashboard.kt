@@ -58,6 +58,7 @@ import com.motoplay.app.ui.components.*
 import com.motoplay.app.ui.theme.LocalPalette
 import com.motoplay.app.ui.widgets.WidgetContent
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -135,6 +136,7 @@ fun DashboardScreen(pagerState: PagerState, editing: Boolean, setEditing: (Boole
 
     Box(Modifier.fillMaxSize()) {
         Background(st)
+        AnimatedBackdrop(st.bgAnim)
         val dockContent: @Composable () -> Unit = { Dock(landscape, pages, pagerState, st.indicator != IndicatorStyle.DOTS) }
         val pagerBox: @Composable (Modifier) -> Unit = { m ->
             Column(m) {
@@ -456,6 +458,8 @@ fun DashboardGrid(page: DashPage, cols: Int, rows: Int, editing: Boolean, setEdi
             val pl = placed.getOrNull(idx) ?: return@forEachIndexed
             key(item.id) {
                 val isDrag = dragId == item.id
+                val appear = remember { Animatable(if (Store.settings.value.cardAnim) 0f else 1f) }
+                LaunchedEffect(Unit) { if (appear.value < 1f) { delay(60L + idx * 55L); appear.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 260f)) } }
                 Box(
                     Modifier
                         .offset { IntOffset((pl.x * cellWpx + if (isDrag) dragOffset.x else 0f).roundToInt(), (pl.y * cellHpx + if (isDrag) dragOffset.y else 0f).roundToInt()) }
@@ -463,7 +467,10 @@ fun DashboardGrid(page: DashPage, cols: Int, rows: Int, editing: Boolean, setEdi
                         .zIndex(if (isDrag) 10f else 0f)
                         .padding(6.dp)
                         .then(if (editing && !isDrag) Modifier.rotate(if (idx % 2 == 0) angle else -angle) else Modifier)
-                        .graphicsLayer { if (isDrag) { scaleX = 1.05f; scaleY = 1.05f; alpha = 0.92f } }
+                        .graphicsLayer {
+                            if (isDrag) { scaleX = 1.05f; scaleY = 1.05f; alpha = 0.92f }
+                            else { val k = appear.value; scaleX = 0.82f + 0.18f * k; scaleY = 0.82f + 0.18f * k; alpha = k.coerceIn(0f, 1f); translationY = (1f - k) * 40f }
+                        }
                         .then(
                             if (editing) Modifier.pointerInput(item.id, page.widgets, placed) {
                                 detectDragGestures(
@@ -644,6 +651,20 @@ fun widgetIcon(t: WidgetType): ImageVector = when (t) {
     WidgetType.NAV_ETA -> Icons.Filled.Navigation
     WidgetType.SUN -> Icons.Filled.WbTwilight
     WidgetType.NOTIFICATIONS -> Icons.Filled.Notifications
+    WidgetType.SPEED_SPORT, WidgetType.SPEED_CLASSIC, WidgetType.SPEED_RING, WidgetType.SPEED_LCD, WidgetType.SPEED_HUD,
+    WidgetType.SPEED_NEON, WidgetType.SPEED_CHRONO, WidgetType.SPEED_RACE -> Icons.Filled.Speed
+    WidgetType.SPEED_GRAPH -> Icons.Filled.ShowChart
+    WidgetType.LEAN_GRAPH -> Icons.Filled.StackedLineChart
+    WidgetType.ACCEL -> Icons.Filled.FastForward
+    WidgetType.ELEVATION -> Icons.Filled.Landscape
+    WidgetType.TEMP -> Icons.Filled.Thermostat
+    WidgetType.WIND -> Icons.Filled.Air
+    WidgetType.HEADING_TAPE -> Icons.Filled.Explore
+    WidgetType.NEXT_TURN -> Icons.Filled.TurnRight
+    WidgetType.CORNERS -> Icons.Filled.Turnslight
+    WidgetType.TODAY -> Icons.Filled.Today
+    WidgetType.RANGE_GAUGE -> Icons.Filled.LocalGasStation
+    WidgetType.GROUP -> Icons.Filled.Groups
 }
 
 @Composable

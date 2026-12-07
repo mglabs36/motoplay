@@ -337,17 +337,18 @@ object OsmApi {
         val name: String, val distanceM: Double, val durationS: Double, val ref: String = "",
     )
 
-    data class Route(val points: List<Pair<Double, Double>>, val distanceM: Double, val durationS: Double, val steps: List<Step> = emptyList())
+    data class Route(
+        val points: List<Pair<Double, Double>>, val distanceM: Double, val durationS: Double, val steps: List<Step> = emptyList(),
+        val motorwayM: Double = 0.0, val tollM: Double = 0.0, val twistPerKm: Double = 0.0,
+    )
 
-    /** OSRM ile rota (sürüş profili), adım adım yönlendirme bilgisiyle. */
-    suspend fun route(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double, bearing: Float? = null): Route = withContext(Dispatchers.IO) {
-        var url = "https://router.project-osrm.org/route/v1/driving/${f(fromLon)},${f(fromLat)};${f(toLon)},${f(toLat)}" +
-                "?overview=full&geometries=geojson&steps=true"
-        if (bearing != null) url += "&bearings=${bearing.toInt().coerceIn(0, 359)},60;"
-        val r = JSONObject(get(url, 15000)).getJSONArray("routes").getJSONObject(0)
+    val routePrefs = listOf("fast" to "En hızlı", "nohighway" to "Otoyolsuz", "notoll" to "Ücretsiz yollar", "twisty" to "Virajlı / keyifli")
+
+    private fun parseRoute(r: JSONObject): Route {
         val coords = r.getJSONObject("geometry").getJSONArray("coordinates")
         val pts = (0 until coords.length()).map { val a = coords.getJSONArray(it); a.getDouble(1) to a.getDouble(0) }
         val steps = ArrayList<Step>()
+        var mw = 0.0; var toll = 0.0
         val legs = r.optJSONArray("legs") ?: JSONArray()
         for (l in 0 until legs.length()) {
             val st = legs.getJSONObject(l).optJSONArray("steps") ?: continue
@@ -355,14 +356,58 @@ object OsmApi {
                 val s = st.getJSONObject(i)
                 val m = s.getJSONObject("maneuver")
                 val loc = m.getJSONArray("location")
+                val dist = s.optDouble("distance")
+                // yol sınıfları (otoyol / paralı) kavşak bilgisinden
+                val ints = s.optJSONArray("intersections")
+                var isMw = false; var isToll = false
+                if (ints != null) for (k in 0 until ints.length()) {
+                    val cl = ints.getJSONObject(k).optJSONArray("classes") ?: continue
+                    for (c in 0 until cl.length()) when (cl.optString(c)) { "motorway" -> isMw = true; "toll" -> isToll = true }
+                }
+                if (isMw) mw += dist
+                if (isToll) toll += dist
                 steps.add(Step(
                     loc.getDouble(1), loc.getDouble(0), m.optString("type"), m.optString("modifier").ifBlank { null },
-                    if (m.has("exit")) m.optInt("exit") else null, s.optString("name"), s.optDouble("distance"), s.optDouble("duration"),
+                    if (m.has("exit")) m.optInt("exit") else null, s.optString("name"), dist, s.optDouble("duration"),
                     s.optString("ref"),
                 ))
             }
         }
-        Route(pts, r.optDouble("distance"), r.optDouble("duration"), steps)
+        // kıvrımlılık: ~40 m aralıklı noktalarda toplam yön değişimi / km
+        var turn = 0.0; var lastB: Double? = null; var acc = 0.0
+        var prev = pts.firstOrNull()
+        for (i in 1 until pts.size) {
+            val p0 = prev ?: break; val p1 = pts[i]
+            val d = com.motoplay.app.util.Geo.distanceM(p0.first, p0.second, p1.first, p1.second)
+            acc += d
+            if (acc < 40) continue
+            val b = Math.toDegrees(Math.atan2(p1.second - p0.second, p1.first - p0.first))
+            lastB?.let { lb -> var dd = Math.abs(b - lb); if (dd > 180) dd = 360 - dd; if (dd > 8) turn += dd }
+            lastB = b; prev = p1; acc = 0.0
+        }
+        val dist = r.optDouble("distance")
+        return Route(pts, dist, r.optDouble("duration"), steps, mw, toll, if (dist > 0) turn / (dist / 1000) else 0.0)
+    }
+
+    /** OSRM ile rota (sürüş profili), adım adım yönlendirme, ara duraklar ve rota tercihiyle. */
+    suspend fun route(
+        fromLat: Double, fromLon: Double, toLat: Double, toLon: Double, bearing: Float? = null,
+        via: List<Pair<Double, Double>> = emptyList(), pref: String = "fast",
+    ): Route = withContext(Dispatchers.IO) {
+        val all = listOf(fromLat to fromLon) + via + listOf(toLat to toLon)
+        val alts = via.isEmpty() && pref != "fast"
+        var url = "https://router.project-osrm.org/route/v1/driving/" + all.joinToString(";") { "${f(it.second)},${f(it.first)}" } +
+                "?overview=full&geometries=geojson&steps=true" + (if (alts) "&alternatives=3" else "")
+        if (bearing != null) url += "&bearings=${bearing.toInt().coerceIn(0, 359)},60" + ";".repeat(all.size - 1)
+        val arr = JSONObject(get(url, 20000)).getJSONArray("routes")
+        val routes = (0 until arr.length()).map { parseRoute(arr.getJSONObject(it)) }
+        val fastest = routes.minOf { it.durationS }.coerceAtLeast(1.0)
+        when (pref) {
+            "nohighway" -> routes.minBy { it.motorwayM / it.distanceM.coerceAtLeast(1.0) * 4 + it.durationS / fastest }
+            "notoll" -> routes.minBy { it.tollM / it.distanceM.coerceAtLeast(1.0) * 6 + it.durationS / fastest }
+            "twisty" -> routes.filter { it.durationS <= fastest * 1.6 }.maxBy { it.twistPerKm - (it.durationS / fastest) * 20 }
+            else -> routes.first()
+        }
     }
 
     fun weatherText(code: Int): String = when (code) {
