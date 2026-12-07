@@ -127,7 +127,7 @@ fun DriveScreen() {
             s.curveAheadM?.let { d ->
                 Row(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFFFB300)).padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Turnslight, null, tint = Color.Black)
+                    Icon(Icons.Filled.TurnSlightRight, null, tint = Color.Black)
                     Text("  Keskin viraj • ${d.roundToInt()} m", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                 }
             }

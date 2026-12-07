@@ -661,7 +661,7 @@ fun widgetIcon(t: WidgetType): ImageVector = when (t) {
     WidgetType.WIND -> Icons.Filled.Air
     WidgetType.HEADING_TAPE -> Icons.Filled.Explore
     WidgetType.NEXT_TURN -> Icons.Filled.TurnRight
-    WidgetType.CORNERS -> Icons.Filled.Turnslight
+    WidgetType.CORNERS -> Icons.Filled.TurnSlightRight
     WidgetType.TODAY -> Icons.Filled.Today
     WidgetType.RANGE_GAUGE -> Icons.Filled.LocalGasStation
     WidgetType.GROUP -> Icons.Filled.Groups

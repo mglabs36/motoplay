@@ -295,7 +295,7 @@ internal fun CornersCard(w: Int, modifier: Modifier) {
     val p = LocalPalette.current
     MotoCard(modifier) {
         Column(Modifier.fillMaxSize()) {
-            CardLabel("Viraj", Icons.Filled.Turnslight)
+            CardLabel("Viraj", Icons.Filled.TurnSlightRight)
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 val km = s.distanceM / 1000.0
                 BigVal(s.corners.toString(), null, sub = if (w >= 2 && km > 1) "%.1f viraj/km".format(s.corners / km) else if (!s.recording) "kayıt kapalı" else "bu sürüş")

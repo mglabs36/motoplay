@@ -561,7 +561,7 @@ fun SettingsScreen() {
             if (st.speedLimitAlerts) SliderRow("Uyarı toleransı", st.speedTolerance.toFloat(), 0f..20f, 0, { "+${it.roundToInt()} km/sa" }) { v -> Store.updateSettings { it.copy(speedTolerance = v.roundToInt()) } }
             SwitchRow("Hız kamerası uyarısı", "Yaklaşınca sesli ve görsel uyarı", st.cameraAlerts, Icons.Filled.CameraAlt) { v -> Store.updateSettings { it.copy(cameraAlerts = v) } }
             SwitchRow("Yağmur uyarısı", "Sürüşteyken 2 saat içinde yağmur bekleniyorsa", st.rainAlerts, Icons.Filled.Umbrella) { v -> Store.updateSettings { it.copy(rainAlerts = v) } }
-            SwitchRow("Keskin viraj uyarısı", "Navigasyon açıkken, 35 km/sa üstünde önceden sesli uyarı", st.curveAlerts, Icons.Filled.Turnslight) { v -> Store.updateSettings { it.copy(curveAlerts = v) } }
+            SwitchRow("Keskin viraj uyarısı", "Navigasyon açıkken, 35 km/sa üstünde önceden sesli uyarı", st.curveAlerts, Icons.Filled.TurnSlightRight) { v -> Store.updateSettings { it.copy(curveAlerts = v) } }
         }
         SettingsGroup("Yatış ve G-kuvveti", footer = "Kalibrasyon: telefon tutucudayken ve motor dik dururken (yan sehpada değil) yap.") {
             SettingRow("Yatış açısını sıfırla", "Şu anki duruşu 0° kabul et", Icons.Filled.CenterFocusStrong, onClick = { RideRepo.send(RideRepo.Command.CalibrateLean); ctx.toast("Sıfırlandı") })

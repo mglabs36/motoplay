@@ -196,7 +196,7 @@ fun badges(trips: List<TripSummary>, totalKm: Double): List<Badge> {
         b("10.000 km", "Toplam 10.000 km", Icons.Filled.EmojiEvents, totalKm, 10000.0),
         b("Uzun yol", "Tek seferde 200 km", Icons.Filled.Map, maxTrip, 200.0),
         b("Demir popo", "Tek seferde 500 km", Icons.Filled.Chair, maxTrip, 500.0),
-        b("Viraj ustası", "Toplam 1.000 viraj", Icons.Filled.Turnslight, corners.toDouble(), 1000.0),
+        b("Viraj ustası", "Toplam 1.000 viraj", Icons.Filled.TurnSlightRight, corners.toDouble(), 1000.0),
         b("Diz yere", "45° yatış", Icons.Filled.SportsMotorsports, maxLean.toDouble(), 45.0),
         b("Gece kuşu", "Gece 5 sürüş", Icons.Filled.DarkMode, night.toDouble(), 5.0),
         b("Erkenci", "Sabah 5-7 arası 3 sürüş", Icons.Filled.WbTwilight, early.toDouble(), 3.0),
