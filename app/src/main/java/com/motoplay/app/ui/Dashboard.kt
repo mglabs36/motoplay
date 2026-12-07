@@ -341,7 +341,7 @@ fun DashboardGrid(page: DashPage, cols: Int, rows: Int, editing: Boolean, setEdi
                     WidgetContent(item.type, pl.w, pl.h, editing, Modifier.fillMaxSize())
                     if (editing) {
                         // Düzenleme katmanı: içerikle etkileşimi engeller
-                        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = 0.25f)).border(2.dp, p.accent.copy(alpha = 0.6f), RoundedCornerShape(22.dp)))
+                        Box(Modifier.fillMaxSize().blockTouches().clip(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = 0.25f)).border(2.dp, p.accent.copy(alpha = 0.6f), RoundedCornerShape(22.dp)))
                         Text(item.type.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                             modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 8.dp, vertical = 3.dp))
                         EditBadge(Icons.Filled.Close, p.danger, Modifier.align(Alignment.TopStart)) {
