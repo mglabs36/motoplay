@@ -1,0 +1,286 @@
+package com.motoplay.app.ui
+
+import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.motoplay.app.R
+import com.motoplay.app.data.Store
+import com.motoplay.app.data.WidgetType
+import com.motoplay.app.media.MediaHub
+import com.motoplay.app.net.OsmApi
+import com.motoplay.app.phone.PhoneHub
+import com.motoplay.app.ride.AlertKind
+import com.motoplay.app.ride.RideRepo
+import com.motoplay.app.ui.components.BigButton
+import com.motoplay.app.ui.screens.*
+import com.motoplay.app.ui.theme.LocalPalette
+import com.motoplay.app.ui.theme.MotoTheme
+import com.motoplay.app.ui.theme.resolvePalette
+import com.motoplay.app.util.Geo
+import com.motoplay.app.util.Nav
+import com.motoplay.app.util.Speaker
+import com.motoplay.app.util.Sun
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+
+@Composable
+fun MotoPlayRoot(voiceText: MutableState<String?>, onVoice: () -> Unit, onOnboarded: () -> Unit) {
+    val st by Store.settings.collectAsState()
+    val night by produceState(Sun.isNight(Double.NaN, Double.NaN)) {
+        while (true) { val s = RideRepo.state.value; value = Sun.isNight(s.lat, s.lon); delay(60_000) }
+    }
+    val palette = resolvePalette(st, night)
+    MotoTheme(palette, st.gaugeStyle) {
+        val ctx = LocalContext.current
+        val scope = rememberCoroutineScope()
+        var splash by remember { mutableStateOf(true) }
+        LaunchedEffect(Unit) { delay(1400); splash = false }
+        val stack = remember { mutableStateListOf<Screen>() }
+        var editing by remember { mutableStateOf(false) }
+        val profiles by Store.profiles.collectAsState()
+        val pages = (profiles.firstOrNull { it.id == st.activeProfileId } ?: profiles.first()).pages
+        val pageCount by rememberUpdatedState(pages.size)
+        val pagerState = rememberPagerState { pageCount }
+
+        val actions = remember {
+            AppActions(
+                open = { s -> if (stack.lastOrNull() != s) stack.add(s) },
+                back = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) },
+                voice = onVoice,
+                enterEdit = { stack.clear(); editing = true },
+                goPage = { i -> stack.clear(); scope.launch { pagerState.animateScrollToPage(i) } },
+            )
+        }
+        BackHandler(enabled = stack.isNotEmpty() || editing) {
+            if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) else editing = false
+        }
+
+        // Sesli komut sonucu
+        LaunchedEffect(voiceText.value) {
+            val t = voiceText.value ?: return@LaunchedEffect
+            voiceText.value = null
+            val reply = handleVoice(ctx, t, actions, pages.map { pg -> pg.widgets.map { it.type } })
+            RideRepo.alert("🎤 \"$t\" → $reply")
+            Speaker.say(reply, force = true)
+        }
+
+        CompositionLocalProvider(LocalActions provides actions) {
+            Box(Modifier.fillMaxSize().background(palette.bg)) {
+                if (!st.onboarded) {
+                    PermissionsScreen(onboarding = true) { Store.updateSettings { it.copy(onboarded = true) }; onOnboarded() }
+                } else {
+                    DashboardScreen(pagerState, editing) { editing = it }
+                    AnimatedContent(
+                        targetState = stack.lastOrNull(),
+                        transitionSpec = {
+                            (slideInHorizontally(tween(260)) { it / 3 } + fadeIn(tween(260))) togetherWith fadeOut(tween(180))
+                        },
+                        label = "screens",
+                    ) { scr ->
+                        if (scr != null) Box(Modifier.fillMaxSize().blockTouches().background(palette.bg)) {
+                            ScreenFor(scr)
+                        }
+                    }
+                }
+                AlertBanner(Modifier.align(Alignment.TopCenter))
+                CallOverlay()
+                CrashOverlay()
+                AnimatedVisibility(splash, enter = fadeIn(), exit = fadeOut(tween(500))) { Splash() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScreenFor(s: Screen) {
+    val a = LocalActions.current
+    when (s) {
+        Screen.Apps -> AppsScreen()
+        Screen.Navigation -> NavigationScreen()
+        is Screen.Nearby -> NearbyScreen(s.kind)
+        Screen.Music -> MusicScreen()
+        Screen.Trips -> TripsScreen()
+        is Screen.TripDetail -> TripDetailScreen(s.id)
+        Screen.Fuel -> FuelScreen()
+        Screen.Maintenance -> MaintenanceScreen()
+        Screen.Emergency -> EmergencyScreen()
+        Screen.Contacts -> ContactsScreen()
+        Screen.Themes -> ThemesScreen()
+        Screen.Layout -> LayoutScreen()
+        Screen.Settings -> SettingsScreen()
+        Screen.Bike -> BikeScreen()
+        Screen.Hud -> HudScreen()
+        Screen.Permissions -> PermissionsScreen(onboarding = false) { a.back() }
+        Screen.Performance -> PerformanceScreen()
+        Screen.About -> AboutScreen()
+    }
+}
+
+@Composable
+private fun Splash() {
+    Box(Modifier.fillMaxSize().blockTouches().background(Color.Black), contentAlignment = Alignment.Center) {
+        Image(painterResource(R.drawable.motoplay_logo), "MotoPlay", modifier = Modifier.fillMaxSize(0.8f).aspectRatio(1f))
+    }
+}
+
+@Composable
+private fun AlertBanner(modifier: Modifier) {
+    val p = LocalPalette.current
+    val ride by RideRepo.state.collectAsState()
+    val alert = ride.alert
+    LaunchedEffect(alert?.time) {
+        if (alert != null) { delay(if (alert.kind == AlertKind.INFO) 4000 else 7000); if (RideRepo.state.value.alert?.time == alert.time) RideRepo.clearAlert() }
+    }
+    AnimatedVisibility(alert != null, modifier = modifier.padding(top = 12.dp), enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
+        val a = alert ?: return@AnimatedVisibility
+        val bg = when (a.kind) { AlertKind.INFO -> p.surface2; AlertKind.WARN -> Color(0xFFFFA000); AlertKind.DANGER -> p.danger }
+        val fg = if (a.kind == AlertKind.INFO) p.text else Color.Black
+        Row(
+            Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(20.dp)).background(bg).clickable { RideRepo.clearAlert() }
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(when (a.kind) { AlertKind.INFO -> Icons.Filled.Info; AlertKind.WARN -> Icons.Filled.Warning; AlertKind.DANGER -> Icons.Filled.Error }, null,
+                tint = if (a.kind == AlertKind.DANGER) Color.White else fg, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(a.text, color = if (a.kind == AlertKind.DANGER) Color.White else fg, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun CallOverlay() {
+    val ctx = LocalContext.current
+    val p = LocalPalette.current
+    val call by PhoneHub.call.collectAsState()
+    AnimatedVisibility(call != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+        val c = call ?: return@AnimatedVisibility
+        Box(Modifier.fillMaxSize().blockTouches().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+            Column(Modifier.padding(24.dp).clip(RoundedCornerShape(32.dp)).background(p.surface).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(96.dp).clip(CircleShape).background(p.accent), contentAlignment = Alignment.Center) {
+                    Text((c.name ?: c.number ?: "?").take(1).uppercase(), color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Black)
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(c.name ?: c.number ?: "Bilinmeyen numara", color = p.text, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                if (c.name != null && c.number != null) Text(c.number, color = p.muted, fontSize = 18.sp)
+                Text("Gelen arama", color = p.muted, fontSize = 16.sp)
+                Spacer(Modifier.height(24.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    BigButton("Reddet", Icons.Filled.CallEnd, Modifier.width(170.dp), color = Color(0xFFE53935), height = 84.dp) { PhoneHub.decline(ctx) }
+                    BigButton("Aç", Icons.Filled.Call, Modifier.width(170.dp), color = Color(0xFF2E7D32), height = 84.dp) { PhoneHub.answer(ctx) }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("Gizle", color = p.muted, modifier = Modifier.clickable { PhoneHub.dismiss() }.padding(10.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun CrashOverlay() {
+    val ride by RideRepo.state.collectAsState()
+    val st by Store.settings.collectAsState()
+    val cd = ride.crashCountdown
+    AnimatedVisibility(cd != null, enter = fadeIn(), exit = fadeOut()) {
+        val n = cd ?: 0
+        Column(
+            Modifier.fillMaxSize().blockTouches().background(Color(0xFFB71C1C)).padding(24.dp),
+            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(Icons.Filled.Warning, null, tint = Color.White, modifier = Modifier.size(72.dp))
+            Text("DÜŞME ALGILANDI", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black)
+            Text("$n", color = Color.White, fontSize = 140.sp, fontWeight = FontWeight.Black)
+            Text(
+                if (st.emergencyContacts.isEmpty()) "Acil kişi eklenmemiş! Mesaj gönderilemeyecek."
+                else "Süre dolunca ${st.emergencyContacts.joinToString { it.name }} kişisine konumunla SMS gidecek.",
+                color = Color.White, fontSize = 18.sp, textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(28.dp))
+            BigButton("İYİYİM • İPTAL", Icons.Filled.Check, Modifier.fillMaxWidth(0.9f), color = Color.White, height = 110.dp) {
+                RideRepo.send(RideRepo.Command.CancelCrash)
+                RideRepo.update { it.copy(crashCountdown = null) }
+            }
+            Spacer(Modifier.height(16.dp))
+            BigButton("Hemen gönder", Icons.Filled.Send, Modifier.fillMaxWidth(0.6f), color = Color.White, filled = false, height = 64.dp) {
+                RideRepo.update { it.copy(crashCountdown = 1) }
+            }
+        }
+    }
+}
+
+/** Alttaki katmanlara dokunmanın geçmesini engeller (üstteki öğeler çalışmaya devam eder). */
+fun Modifier.blockTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope { while (true) awaitPointerEvent() }
+}
+
+/** Türkçe sesli komutlar. Geri dönüş: kullanıcıya söylenecek cevap. */
+fun handleVoice(ctx: Context, raw: String, a: AppActions, pageTypes: List<List<WidgetType>>): String {
+    val t = raw.lowercase(Locale("tr"))
+    val st = Store.settings.value
+    val s = RideRepo.state.value
+    fun has(vararg w: String) = w.any { t.contains(it) }
+    return when {
+        has("sonraki şarkı", "şarkıyı geç", "sonraki", "geç", "ileri") && !has("sayfa") -> { MediaHub.next(ctx); "Sonraki şarkı" }
+        has("önceki şarkı", "önceki", "başa") && !has("sayfa") -> { MediaHub.prev(ctx); "Önceki şarkı" }
+        has("durdur", "duraklat", "sustur") && !has("kayıt", "kaydı") -> { MediaHub.pause(ctx); "Müzik durduruldu" }
+        has("oynat", "devam", "müziği aç", "çal") -> { MediaHub.play(ctx); "Müzik çalıyor" }
+        has("sesi aç", "sesi artır", "sesi yükselt") -> { repeat(2) { MediaHub.volume(ctx, true) }; "Ses açıldı" }
+        has("sesi kıs", "sesi azalt") -> { repeat(2) { MediaHub.volume(ctx, false) }; "Ses kısıldı" }
+        has("eve git", "eve götür", "eve dön") && st.home != null -> { Nav.navigate(ctx, st.home.lat, st.home.lon); "Eve rota oluşturuluyor" }
+        has("işe git", "işe götür") && st.work != null -> { Nav.navigate(ctx, st.work.lat, st.work.lon); "İşe rota oluşturuluyor" }
+        has("benzin", "yakıt istasyon", "akaryakıt") -> { a.open(Screen.Nearby(OsmApi.PoiKind.FUEL)); "Yakındaki benzinlikler" }
+        has("park") && has("kaydet") -> { RideRepo.send(RideRepo.Command.SaveParking); "Park yeri kaydediliyor" }
+        has("park") -> { st.parked?.let { Nav.navigate(ctx, it.lat, it.lon, walking = true); "Park yerine yol tarifi" } ?: "Kayıtlı park yeri yok" }
+        has("kaydı başlat", "kayıt başlat", "sürüşü başlat") -> { RideRepo.send(RideRepo.Command.StartRecording); "Kayıt başlıyor" }
+        has("kaydı durdur", "kaydı bitir", "sürüşü bitir", "kayıt durdur") -> { RideRepo.send(RideRepo.Command.StopRecording); "Kayıt bitiriliyor" }
+        has("harita") -> {
+            val i = pageTypes.indexOfFirst { WidgetType.MAP in it }
+            if (i >= 0) { a.goPage(i); "Harita" } else { a.open(Screen.Navigation); "Navigasyon açıldı" }
+        }
+        has("müzik") -> { a.open(Screen.Music); "Müzik" }
+        has("panel", "ana sayfa", "ana ekran") -> { a.goPage(0); "Ana panel" }
+        has("hızım", "hız kaç", "kaç gidiyorum") -> "Hızınız ${s.speedKmh.roundToInt()} kilometre" + (s.speedLimit?.let { ", sınır $it" } ?: "")
+        has("saat") -> "Saat " + SimpleDateFormat("HH:mm", Locale("tr")).format(Date())
+        has("hava") -> s.weather?.let { "Hava ${OsmApi.weatherText(it.code)}, ${it.tempC.roundToInt()} derece" } ?: "Hava bilgisi henüz yok"
+        has("menzil", "ne kadar yakıt") -> "Yakıt ekranını açıyorum".also { a.open(Screen.Fuel) }
+        has("konum paylaş", "konumumu") -> {
+            if (s.lat.isNaN()) "Konum henüz yok" else { Nav.share(ctx, "Konumum: " + Geo.mapsLink(s.lat, s.lon)); "Konum paylaşılıyor" }
+        }
+        has("acil", "yardım") -> { a.open(Screen.Emergency); "Acil durum ekranı" }
+        has("hud", "cam modu") -> { a.open(Screen.Hud); "HUD modu" }
+        t.startsWith("ara ") || has(" ara", "'i ara", "'yı ara") -> {
+            val name = t.removePrefix("ara ").replace(Regex("('?[ıiuü]? ?ara)$"), "").trim()
+            val c = st.favoriteContacts.firstOrNull { it.name.lowercase(Locale("tr")).contains(name) || name.contains(it.name.lowercase(Locale("tr"))) }
+            if (c != null) { Nav.call(ctx, c.phone); "${c.name} aranıyor" } else "Favorilerde $name bulunamadı"
+        }
+        else -> "Anlayamadım. Örnek: sonraki şarkı, eve git, benzinlik, park kaydet, hızım kaç"
+    }
+}
