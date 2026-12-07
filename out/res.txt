@@ -1,0 +1,17 @@
+esri_dg15 200 image/jpeg 16464
+esri_dg17 200 image/jpeg 2521
+esri_dgref17 200 image/png 3634
+esri_street17 200 image/jpeg 30171
+esri_lg16 200 image/jpeg 17509
+esri_nav 200 image/jpeg 22848
+osm17 200 image/png 22476
+osmhot17 200 image/png 23819
+cyclosm17 200 image/png 24285
+esri_trans17 200 image/png 16875
+osrm_m 400 application/json; charset=UTF-8 78
+osrm_f 400 application/json; charset=UTF-8 78
+osrm_tm 400 application/json; charset=UTF-8 78
+osrm_3 200 application/json; charset=UTF-8 891
+fosm 400 application/json; charset=UTF-8 78
+fosm2 400 application/json; charset=UTF-8 78
+fosmb 200 application/json; charset=UTF-8 619
