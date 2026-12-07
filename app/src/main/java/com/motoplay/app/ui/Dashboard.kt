@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import com.motoplay.app.data.*
+import com.motoplay.app.data.Transition
 import com.motoplay.app.ride.RideRepo
 import com.motoplay.app.ui.components.*
 import com.motoplay.app.ui.theme.LocalPalette
