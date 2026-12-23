@@ -436,21 +436,31 @@ fun UpdateScreen() {
     val a = LocalActions.current
     val ctx = LocalContext.current
     val p = LocalPalette.current
-    val scope = rememberCoroutineScope()
     val st by Store.settings.collectAsState()
+    val u by Updates.state.collectAsState()
     var token by remember { mutableStateOf("") }
     var saved by remember { mutableStateOf(Store.updateToken.isNotBlank()) }
-    var msg by remember { mutableStateOf<String?>(null) }
-    var info by remember { mutableStateOf<Updates.Info?>(null) }
-    ScreenScaffold("Güncellemeler", onBack = a.back, subtitle = "Yüklü derleme: ${com.motoplay.app.BuildConfig.VERSION_NAME}") {
-        BigButton("Şimdi denetle", Icons.Filled.Refresh, Modifier.fillMaxWidth()) {
-            msg = "Denetleniyor…"; info = null
-            scope.launch { safely { Updates.latest() }.onSuccess { i -> if (i.build > com.motoplay.app.BuildConfig.VERSION_CODE) { info = i; msg = "${i.tag} hazır" } else msg = "En yeni sürüm yüklü" }
-                .onFailure { msg = if (it is java.io.IOException) "İnternet bağlantısı yok" else it.message ?: "Denetlenemedi" } }
-        }
-        msg?.let { Text(it, color = p.text, fontSize = 16.sp) }
-        info?.let { i -> BigButton("İndirme sayfasını aç", Icons.Filled.OpenInNew, Modifier.fillMaxWidth(), filled = false) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(i.url))) } } }
-        SettingsGroup { SwitchRow("Her gün denetle ve bildir", null, st.updateCheck, Icons.Filled.Notifications) { v -> Store.updateSettings { it.copy(updateCheck = v) } } }
+    ScreenScaffold("Güncellemeler", onBack = a.back, subtitle = "Yüklü sürüm: ${com.motoplay.app.BuildConfig.VERSION_NAME}") {
+        val i = u.info
+        if (i != null) MotoCard(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("MotoPlay ${i.tag}", color = p.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                Text(when (u.phase) {
+                    Updates.Phase.DOWNLOADING -> "İndiriliyor, %${(u.progress * 100).roundToInt()}"
+                    Updates.Phase.READY -> "İndirildi, kuruluma hazır"
+                    else -> if (i.size > 0) "Yeni sürüm, ${(i.size / 1_000_000f).roundToInt()} MB" else "Yeni sürüm"
+                }, color = p.muted, fontSize = 16.sp)
+                if (u.phase == Updates.Phase.DOWNLOADING) {
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(p.surface2)) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(u.progress.coerceIn(0f, 1f)).background(p.accent))
+                    }
+                    BigButton("İptal", Icons.Filled.Close, Modifier.fillMaxWidth(), filled = false) { Updates.cancel() }
+                } else if (i.apkUrl != null) BigButton(if (u.phase == Updates.Phase.READY) "Kur" else "İndir ve kur", Icons.Filled.SystemUpdate, Modifier.fillMaxWidth()) { Updates.start(ctx) }
+                else BigButton("İndirme sayfasını aç", Icons.Filled.OpenInNew, Modifier.fillMaxWidth()) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(i.page))) } }
+            }
+        } else BigButton(if (u.phase == Updates.Phase.CHECKING) "Denetleniyor…" else "Şimdi denetle", Icons.Filled.Refresh, Modifier.fillMaxWidth()) { Updates.checkNow() }
+        u.message?.let { Text(it, color = p.text, fontSize = 16.sp) }
+        SettingsGroup { SwitchRow("Yeni sürümü haber ver", "Uygulama açılınca ve günde bir denetler", st.updateCheck, Icons.Filled.Notifications) { v -> Store.updateSettings { it.copy(updateCheck = v) } } }
         SectionTitle("GitHub anahtarı (isteğe bağlı)")
         Text("Depo herkese açıkken gerekmez. Depoyu yeniden özel yaparsan, yalnız okuma izinli bir anahtar gir (Contents: Read-only). Anahtar bu telefonda kalır, yedeğe yazılmaz.", color = p.muted, fontSize = 14.sp)
         if (saved) BigButton("Kayıtlı anahtarı sil", Icons.Filled.Delete, Modifier.fillMaxWidth(), color = p.danger, filled = false) { Store.updateToken = ""; saved = false }

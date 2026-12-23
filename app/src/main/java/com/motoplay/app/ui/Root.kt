@@ -114,6 +114,7 @@ fun MotoPlayRoot(voiceText: MutableState<String?>, onVoice: () -> Unit, onOnboar
                 "docs" -> { stack.clear(); stack.add(Screen.Docs) }
                 "maint" -> { stack.clear(); stack.add(Screen.Maintenance) }
                 "cam" -> { stack.clear(); stack.add(Screen.Cam) }
+                "update" -> { stack.clear(); stack.add(Screen.Update); com.motoplay.app.work.Updates.checkNow() }
                 "group" -> { stack.clear(); stack.add(Screen.Group) }
             }
         }
@@ -151,6 +152,7 @@ fun MotoPlayRoot(voiceText: MutableState<String?>, onVoice: () -> Unit, onOnboar
                 AlertBanner(Modifier.align(Alignment.TopCenter))
                 NotifBanner(Modifier.align(Alignment.TopEnd))
                 RotationHint(Modifier.align(Alignment.BottomCenter))
+                UpdateBanner(st.onboarded && !editing && stack.isEmpty(), Modifier.align(Alignment.BottomCenter))
                 CallOverlay()
                 TouchLockOverlay()
                 CrashOverlay()
@@ -274,6 +276,32 @@ private fun RotationHint(modifier: Modifier) {
             Icon(Icons.Filled.ScreenLockRotation, null, tint = p.accent, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(10.dp))
             Text(if (h.second) "Yatayda kilitle" else "Dikeyde kilitle", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** Yeni sürüm kartı. Sürüşte dikkat dağıtmasın diye yalnız dururken ve kayıt yokken görünür. */
+@Composable
+private fun UpdateBanner(allowed: Boolean, modifier: Modifier) {
+    val ctx = LocalContext.current
+    val p = LocalPalette.current
+    val actions = LocalActions.current
+    val u by com.motoplay.app.work.Updates.state.collectAsState()
+    val s by RideRepo.state.collectAsState()
+    val i = u.info
+    AnimatedVisibility(allowed && i != null && !u.snoozed && !s.recording && s.speedKmh < 5f, modifier = modifier.padding(16.dp), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+        Row(
+            Modifier.widthIn(max = 620.dp).clip(RoundedCornerShape(20.dp)).background(p.surface2).border(1.dp, p.stroke, RoundedCornerShape(20.dp)).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                Text("Yeni sürüm hazır", color = p.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text("MotoPlay ${i?.tag ?: ""}", color = p.muted, fontSize = 14.sp, maxLines = 1)
+            }
+            Spacer(Modifier.width(10.dp))
+            BigButton("Sonra", null, height = 48.dp, filled = false) { com.motoplay.app.work.Updates.snooze() }
+            Spacer(Modifier.width(8.dp))
+            BigButton("Güncelle", null, height = 48.dp) { actions.open(Screen.Update); com.motoplay.app.work.Updates.start(ctx) }
         }
     }
 }

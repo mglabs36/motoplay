@@ -14,16 +14,12 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.motoplay.app.BuildConfig
 import com.motoplay.app.MainActivity
 import com.motoplay.app.R
 import com.motoplay.app.data.Calc
 import com.motoplay.app.data.Store
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -35,7 +31,7 @@ class DailyWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
         Store.init(applicationContext)
         runCatching { if (Store.settings.value.bgReminders) Reminders.check(applicationContext) }
         runCatching { AutoBackup.runIfDue(applicationContext) }
-        runCatching { if (Store.settings.value.updateCheck) Updates.check()?.let { Updates.notify(applicationContext, it) } }
+        runCatching { if (Store.settings.value.updateCheck) Updates.check()?.let { Updates.notifyOnce(applicationContext, it) } }
         return Result.success()
     }
 
@@ -60,7 +56,7 @@ object Reminders {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(pi).build()) }
     }
 
-    private fun open(ctx: Context, screen: String) = Intent(ctx, MainActivity::class.java).putExtra("open", screen).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    fun open(ctx: Context, screen: String) = Intent(ctx, MainActivity::class.java).putExtra("open", screen).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
     /** Belge metinleri: 30, 14, 7, 3, 1 gün kala ve bittikten sonra haftada bir. */
     fun docLines(docs: List<Pair<String, Int>>): List<String> = docs.filter { (_, d) -> d in listOf(30, 14, 7, 3, 2, 1, 0) || (d < 0 && -d % 7 == 1) }
@@ -101,28 +97,4 @@ object AutoBackup {
             Store.updateSettings { it.copy(lastBackupAt = System.currentTimeMillis()) }
         }.isSuccess
     }
-}
-
-/** Depo herkese açıkken anahtar gerekmez. Yeniden özel yapılırsa salt okunur anahtar girilebilir; yalnız bu telefonda saklanır. */
-object Updates {
-    data class Info(val tag: String, val build: Int, val url: String)
-
-    fun buildOf(tag: String): Int? = tag.substringAfterLast('.').toIntOrNull()
-
-    suspend fun latest(): Info = withContext(Dispatchers.IO) {
-        val c = URL("https://api.github.com/repos/mglabs36/motoplay/releases/latest").openConnection() as HttpURLConnection
-        try {
-            c.connectTimeout = 10_000; c.readTimeout = 10_000
-            c.setRequestProperty("Accept", "application/vnd.github+json"); c.setRequestProperty("User-Agent", "MotoPlay")
-            Store.updateToken.takeIf { it.isNotBlank() }?.let { c.setRequestProperty("Authorization", "Bearer $it") }
-            if (c.responseCode in listOf(401, 403, 404)) throw RuntimeException("Depoya erişilemedi: anahtarı kontrol et")
-            if (c.responseCode !in 200..299) throw RuntimeException("GitHub yanıtı: ${c.responseCode}")
-            val o = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
-            Info(o.getString("tag_name"), buildOf(o.getString("tag_name")) ?: 0, o.getString("html_url"))
-        } finally { c.disconnect() }
-    }
-
-    suspend fun check(): Info? = latest().takeIf { it.build > BuildConfig.VERSION_CODE }
-
-    fun notify(ctx: Context, i: Info) = Reminders.notify(ctx, 73, "MotoPlay ${i.tag} hazır", "İndirme sayfasını açmak için dokun", Intent(Intent.ACTION_VIEW, Uri.parse(i.url)))
 }

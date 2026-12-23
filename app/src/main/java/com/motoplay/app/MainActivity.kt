@@ -183,6 +183,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         com.motoplay.app.ui.screens.DocReminder.check()
+        com.motoplay.app.work.Updates.autoCheck(this)
         com.motoplay.app.widget.HomeWidget.updateAll(this)
     }
 

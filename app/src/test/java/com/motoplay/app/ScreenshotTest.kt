@@ -303,7 +303,23 @@ class ScreenshotTest {
         root("74_kaza_uyarisi_dikey")
         RideRepo.update { it.copy(crashCountdown = null) }
     }
-    @Test fun n08_guncelleme() = show("67_guncelleme") { UpdateScreen() }
+    @Test fun n08_guncelleme() {
+        val u = com.motoplay.app.work.Updates
+        val i = com.motoplay.app.work.Updates.Info("v4.0.40", 40, "https://example.com", "https://example.com/a.apk", null, 15_911_556)
+        u.state.value = com.motoplay.app.work.Updates.State(i, com.motoplay.app.work.Updates.Phase.DOWNLOADING, 0.62f)
+        show("67_guncelleme") { UpdateScreen() }
+        u.state.value = com.motoplay.app.work.Updates.State()
+    }
+    private fun updateCard(name: String) {
+        val u = com.motoplay.app.work.Updates; val old = RideRepo.state.value
+        RideRepo.update { it.copy(recording = false, speedKmh = 0f) }
+        u.state.value = com.motoplay.app.work.Updates.State(com.motoplay.app.work.Updates.Info("v4.0.40", 40, "https://example.com", "https://example.com/a.apk"))
+        root(name)
+        u.state.value = com.motoplay.app.work.Updates.State(); RideRepo.update { old }
+    }
+    @Test fun n16_guncelleme_karti() = updateCard("75_guncelleme_karti")
+    @Config(qualifiers = "w412dp-h892dp-port-xhdpi")
+    @Test fun n17_guncelleme_karti_dikey() = updateCard("76_guncelleme_karti_dikey")
     @Config(qualifiers = "w320dp-h180dp-land-xhdpi")
     @Test fun n09_kucuk_pencere() = show("68_kucuk_pencere") { com.motoplay.app.ui.widgets.PipContent() }
     @Test fun n10_yeni_kartlar() {
