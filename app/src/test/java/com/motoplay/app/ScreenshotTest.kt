@@ -281,8 +281,28 @@ class ScreenshotTest {
     @Test fun n03_kamera() = show("62_yol_kamerasi") { DashcamScreen() }
     @Test fun n04_cevrimdisi() = show("63_cevrimdisi") { OfflineScreen() }
     @Test fun n05_karsilastir() = show("64_karsilastir") { CompareScreen(Store.trips.value.first().id) }
-    @Test fun n06_isi() = show("65_isi_haritasi") { HeatmapScreen() }
-    @Test fun n07_kaza_kayitlari() = show("66_kaza_kayitlari") { IncidentsScreen() }
+    /** Arka planda yüklenen veriyi bekleyip yeniden çeker. */
+    private fun showLoaded(name: String, content: @Composable () -> Unit) {
+        show(name, content = content)
+        repeat(8) { Thread.sleep(250); org.robolectric.shadows.ShadowLooper.idleMainLooper(); rule.mainClock.advanceTimeBy(500) }
+        shot(name)
+    }
+    @Test fun n06_isi() = showLoaded("65_isi_haritasi") { HeatmapScreen() }
+    @Test fun n07_kaza_kayitlari() {
+        val t = 1_700_000_000_000L
+        val s = org.json.JSONArray()
+        for (i in 0..375) s.put(org.json.JSONArray(listOf(t - 60_000 + i * 200, 41.04, 29.0, if (i < 300) 70.0 + 15 * kotlin.math.sin(i / 20.0) else 0.0, if (i < 300) 20 * kotlin.math.sin(i / 25.0) else 78.0, if (i == 300) 6.8 else 1.1)))
+        val f = File(rule.activity.filesDir, "incidents").apply { mkdirs() }
+        File(f, "$t.json").writeText(org.json.JSONObject().put("time", t).put("kind", "Sert darbe ve durma").put("s", s).toString())
+        showLoaded("66_kaza_kayitlari") { IncidentsScreen("$t") }
+    }
+    @Test fun n14_karsilastirma_sonucu() { val l = Store.trips.value; show("73_karsilastirma_sonucu") { CompareScreen(l[0].id, l[1].id) } }
+    @Config(qualifiers = "w412dp-h892dp-port-xhdpi")
+    @Test fun n15_kaza_dikey() {
+        RideRepo.update { it.copy(crashCountdown = 23) }
+        root("74_kaza_uyarisi_dikey")
+        RideRepo.update { it.copy(crashCountdown = null) }
+    }
     @Test fun n08_guncelleme() = show("67_guncelleme") { UpdateScreen() }
     @Config(qualifiers = "w320dp-h180dp-land-xhdpi")
     @Test fun n09_kucuk_pencere() = show("68_kucuk_pencere") { com.motoplay.app.ui.widgets.PipContent() }

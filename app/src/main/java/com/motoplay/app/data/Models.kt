@@ -263,7 +263,7 @@ data class AppSettings(
     val watchAlerts: Boolean = false,
     val backupFolder: String? = null,
     val lastBackupAt: Long = 0L,
-    val updateCheck: Boolean = false,
+    val updateCheck: Boolean = true,
     val obdAddress: String? = null,
     val obdName: String? = null,
     val obdAuto: Boolean = true,

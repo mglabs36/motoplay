@@ -371,27 +371,31 @@ private fun CrashOverlay() {
     val cd = ride.crashCountdown
     AnimatedVisibility(cd != null, enter = fadeIn(), exit = fadeOut()) {
         val n = cd ?: 0
-        Column(
-            Modifier.fillMaxSize().blockTouches().background(Color(0xFFA81818)).padding(20.dp),
-            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(Icons.Filled.Warning, null, tint = Color.White, modifier = Modifier.size(48.dp))
-            Text("Düşme algılandı", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
-            Text("$n", color = Color.White, fontSize = 104.sp, lineHeight = 108.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                if (st.emergencyContacts.isEmpty()) "Acil kişi eklenmemiş! Mesaj gönderilemeyecek."
-                else "Süre dolunca ${st.emergencyContacts.joinToString { it.name }} kişisine konumunla SMS gidecek.",
-                color = Color.White, fontSize = 18.sp, textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(16.dp))
-            BigButton("İyiyim, iptal et", Icons.Filled.Check, Modifier.fillMaxWidth(0.9f), color = Color.White, height = 84.dp) {
-                RideRepo.send(RideRepo.Command.CancelCrash)
-                RideRepo.update { it.copy(crashCountdown = null) }
+        val info: @Composable () -> Unit = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Düşme algılandı", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
+                Text("$n", color = Color.White, fontSize = 112.sp, lineHeight = 116.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (st.emergencyContacts.isEmpty()) "Acil kişi eklenmemiş, mesaj gönderilemeyecek."
+                    else "Süre dolunca konumun SMS ile gidecek: ${st.emergencyContacts.joinToString { it.name }}",
+                    color = Color.White, fontSize = 18.sp, textAlign = TextAlign.Center
+                )
             }
-            Spacer(Modifier.height(12.dp))
-            BigButton("Hemen gönder", Icons.Filled.Send, Modifier.fillMaxWidth(0.6f), color = Color(0xFF7A1010), height = 56.dp) {
-                RideRepo.update { it.copy(crashCountdown = 1) }
+        }
+        val keys: @Composable (Modifier) -> Unit = { m ->
+            Column(m, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                BigButton("İyiyim, iptal et", Icons.Filled.Check, Modifier.fillMaxWidth(), color = Color.White, height = 120.dp) {
+                    RideRepo.send(RideRepo.Command.CancelCrash)
+                    RideRepo.update { it.copy(crashCountdown = null) }
+                }
+                BigButton("Hemen gönder", Icons.Filled.Send, Modifier.fillMaxWidth(), color = Color(0xFF6E0E0E), height = 72.dp) { RideRepo.update { it.copy(crashCountdown = 1) } }
             }
+        }
+        BoxWithConstraints(Modifier.fillMaxSize().blockTouches().background(Color(0xFFA81818)).padding(24.dp)) {
+            if (maxWidth > maxHeight) Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { info() }
+                keys(Modifier.weight(1f))
+            } else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally) { info(); keys(Modifier.fillMaxWidth()) }
         }
     }
 }

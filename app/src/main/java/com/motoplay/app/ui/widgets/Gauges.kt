@@ -204,7 +204,7 @@ private fun BarGauge(speed: Float, max: Int, limit: Int?, modifier: Modifier, co
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
             Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                 Text(speed.roundToInt().toString(), color = speedColor(speed, limit), fontSize = numSize, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, lineHeight = numSize)
-                Text(" " + SPEED_UNIT.uppercase(), color = p.muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 10.dp))
+                Text(" $SPEED_UNIT", color = p.muted, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 10.dp))
             }
             Canvas(Modifier.fillMaxWidth().height(if (compact) 20.dp else 40.dp)) {
                 val n = 26
@@ -235,12 +235,12 @@ fun LeanGauge(lean: Float, maxLeft: Float, maxRight: Float, modifier: Modifier =
     val tm = rememberTextMeasurer()
     val anim by animateFloatAsState(lean, spring(stiffness = 220f), label = "lean")
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val r0 = min(maxWidth.value * 0.5f, maxHeight.value * 0.92f)
+        val r0 = min(maxWidth.value * 0.47f, maxHeight.value * 0.78f)
         val numSize = (r0 * 0.42f).sp
         val ls = TextStyle(color = p.muted, fontSize = (r0 * 0.075f).coerceIn(10f, 15f).sp, fontFamily = p.digitFont, fontWeight = FontWeight.SemiBold)
         Canvas(Modifier.fillMaxSize()) {
             val R = r0.dp.toPx() * 0.97f
-            val c = Offset(size.width / 2, size.height * 0.5f + R * 0.5f)
+            val c = Offset(size.width / 2, size.height * 0.5f + R * 0.42f)
             fun ang(d: Float) = 270f + d.coerceIn(-60f, 60f) * 1.35f
             val tl = Offset(c.x - R, c.y - R); val sz = Size(R * 2, R * 2)
             val mag = abs(anim)
@@ -263,7 +263,7 @@ fun LeanGauge(lean: Float, maxLeft: Float, maxRight: Float, modifier: Modifier =
                 drawPath(Path().apply { moveTo(c.x + R * 0.995f, c.y); lineTo(c.x + R * 0.80f, c.y - R * 0.022f); lineTo(c.x + R * 0.80f, c.y + R * 0.022f); close() }, p.text)
             }
         }
-        Column(Modifier.offset(y = (r0 * 0.14f).dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.offset(y = (r0 * 0.12f).dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("${abs(anim).roundToInt()}°", color = p.text, fontSize = numSize, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, lineHeight = numSize)
             Text(if (anim < -1) "Sol" else if (anim > 1) "Sağ" else "Dik", color = p.muted, fontSize = 15.sp, fontWeight = FontWeight.Medium)
         }
@@ -292,8 +292,8 @@ fun GForceCircle(gLat: Float, gLong: Float, trail: List<Pair<Float, Float>>, max
         drawCircle(p.accent, r * 0.065f, cur)
         drawCircle(Color.White, r * 0.025f, cur)
         if (labels) {
-            listOf("GAZ" to Offset(c.x, c.y - r - 2f), "FREN" to Offset(c.x, c.y + r + 2f)).forEach { (t, o) ->
-                val l = tm.measure(t, ls); drawText(l, topLeft = Offset(o.x - l.size.width / 2f, if (t == "GAZ") o.y - l.size.height else o.y))
+            listOf("Gaz" to Offset(c.x, c.y - r - 2f), "Fren" to Offset(c.x, c.y + r + 2f)).forEach { (t, o) ->
+                val l = tm.measure(t, ls); drawText(l, topLeft = Offset(o.x - l.size.width / 2f, if (t == "Gaz") o.y - l.size.height else o.y))
             }
             val l1 = tm.measure("${(maxG / 3 * 2 * 10).roundToInt() / 10f}g", ls)
             drawText(l1, topLeft = Offset(c.x + r * 2 / 3f + 4f, c.y + 2f))

@@ -103,7 +103,7 @@ object AutoBackup {
     }
 }
 
-/** Depo özel olduğu için GitHub'dan okunur anahtar gerekir; anahtar yalnız bu telefonda saklanır. */
+/** Depo herkese açıkken anahtar gerekmez. Yeniden özel yapılırsa salt okunur anahtar girilebilir; yalnız bu telefonda saklanır. */
 object Updates {
     data class Info(val tag: String, val build: Int, val url: String)
 

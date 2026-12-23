@@ -49,7 +49,7 @@ internal fun RoadCard(modifier: Modifier) {
             CardLabel("Yol koşulu", Icons.Filled.AcUnit)
             Spacer(Modifier.weight(1f))
             Text(if (w == null) "Bekleniyor" else if (s.risk == RoadRisk.NONE) "İyi" else s.risk.label, color = col ?: p.text, fontSize = 24.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
-            if (w != null) Text("Yan rüzgar ${s.crosswindKmh.roundToInt()} km/sa, ${w.tempC.roundToInt()}°", color = p.muted, fontSize = 14.sp, maxLines = 2)
+            if (w != null) Text("${s.crosswindKmh.roundToInt()} km/sa yandan, ${w.tempC.roundToInt()}°", color = p.muted, fontSize = 14.sp, maxLines = 2)
         }
     }
 }

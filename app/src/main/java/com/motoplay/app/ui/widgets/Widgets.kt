@@ -391,7 +391,7 @@ private fun ClockCard(w: Int, modifier: Modifier) {
     val now = ticker()
     MotoCard(modifier) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
-            Text(SimpleDateFormat("HH:mm", Locale("tr")).format(Date(now)), color = p.text, fontSize = if (w >= 2) 64.sp else 46.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
+            Text(SimpleDateFormat("HH:mm", Locale("tr")).format(Date(now)), color = p.text, fontSize = if (w >= 2) 64.sp else 44.sp, maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
             Text(SimpleDateFormat(if (w >= 2) "EEEE, d MMMM" else "EEE d MMM", Locale("tr")).format(Date(now)), color = p.muted, fontSize = 14.sp, textAlign = TextAlign.Center)
         }
     }
@@ -763,7 +763,7 @@ private fun SosCard(modifier: Modifier) {
         Column(Modifier.fillMaxSize()) {
             CardLabel("Acil durum", Icons.Filled.Warning)
             Spacer(Modifier.weight(1f))
-            Text("SOS", color = p.danger, fontSize = 44.sp, lineHeight = 44.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
+            Text("SOS", maxLines = 1, softWrap = false, color = p.danger, fontSize = 44.sp, lineHeight = 44.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
             Text("Konumla SMS gönder", color = p.muted, fontSize = 14.sp, maxLines = 1)
         }
     }

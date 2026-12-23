@@ -183,7 +183,7 @@ object Json {
             docsWarnedDay = int("docsWarnedDay", 0), touchLockAuto = bool("touchLockAuto", false),
             cameraDirection = bool("cameraDirection", true), roadAlerts = bool("roadAlerts", true), routeWxAlerts = bool("routeWxAlerts", true),
             autoCall = bool("autoCall", false), pip = bool("pip", true), bgReminders = bool("bgReminders", true), watchAlerts = bool("watchAlerts", false),
-            backupFolder = nstr("backupFolder"), lastBackupAt = if (o.has("lastBackupAt")) o.optLong("lastBackupAt") else 0L, updateCheck = bool("updateCheck", false),
+            backupFolder = nstr("backupFolder"), lastBackupAt = if (o.has("lastBackupAt")) o.optLong("lastBackupAt") else 0L, updateCheck = bool("updateCheck", true),
             obdAddress = nstr("obdAddress"), obdName = nstr("obdName"), obdAuto = bool("obdAuto", true), obdMaxTemp = int("obdMaxTemp", 110),
             camAudio = bool("camAudio", false), camOverlay = bool("camOverlay", true), camAuto = bool("camAuto", false), camSegmentMin = int("camSegmentMin", 3),
             camMaxGb = int("camMaxGb", 8), camHd = bool("camHd", true), bikeId = str("bikeId", ""),

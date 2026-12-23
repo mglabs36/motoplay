@@ -56,13 +56,12 @@ import java.util.Locale
 private fun ToggleTile(title: String, icon: ImageVector, on: Boolean, modifier: Modifier = Modifier, sub: String? = null, color: Color? = null, onClick: () -> Unit) {
     val p = LocalPalette.current
     val c = color ?: p.accent
-    val fg = if (on) (if (c.red * 0.299f + c.green * 0.587f + c.blue * 0.114f > 0.6f) Color.Black else Color.White) else p.text
-    FlatKey(modifier.height(108.dp), shape = RoundedCornerShape(18.dp), color = if (on) c else p.surface, border = if (on) Color.Transparent else p.stroke, fill = true, onClick = onClick) {
+    FlatKey(modifier.height(108.dp), shape = RoundedCornerShape(18.dp), color = if (on) p.surface2 else p.surface, border = if (on) c.copy(alpha = 0.75f) else p.stroke, fill = true, onClick = onClick) {
         Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Icon(icon, null, tint = if (on) fg else p.muted, modifier = Modifier.size(28.dp))
+            Icon(icon, null, tint = if (on) c else p.muted, modifier = Modifier.size(28.dp))
             Column {
-                Text(title, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                if (sub != null) Text(sub, color = if (on) fg.copy(alpha = 0.8f) else p.muted, fontSize = 13.sp, maxLines = 1)
+                Text(title, color = if (on) p.text else p.muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                if (sub != null) Text(sub, color = p.muted, fontSize = 13.sp, maxLines = 1)
             }
         }
     }

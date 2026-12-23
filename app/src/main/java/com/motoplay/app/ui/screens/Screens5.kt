@@ -101,13 +101,13 @@ fun MultiChart(title: String, series: List<Triple<String, List<Float>, Color>>, 
 
 // ------------------------------------------------------------------ Kaza anı kayıtları
 @Composable
-fun IncidentsScreen() {
+fun IncidentsScreen(startOpen: String? = null) {
     val a = LocalActions.current
     val ctx = LocalContext.current
     val p = LocalPalette.current
     var tick by remember { mutableIntStateOf(0) }
     val list by produceState<List<Incident>?>(null, tick) { value = withContext(Dispatchers.IO) { BlackBox.list(ctx.filesDir) } }
-    var open by remember { mutableStateOf<String?>(null) }
+    var open by remember { mutableStateOf(startOpen) }
     ScreenScaffold("Kaza anı kayıtları", onBack = a.back) {
         val l = list
         if (l == null) LinearProgressIndicator(Modifier.fillMaxWidth(), color = p.accent, trackColor = p.track)
@@ -165,11 +165,11 @@ fun HeatmapScreen() {
 
 // ------------------------------------------------------------------ Sürüş karşılaştırma
 @Composable
-fun CompareScreen(id: String) {
+fun CompareScreen(id: String, startWith: String? = null) {
     val a = LocalActions.current
     val p = LocalPalette.current
     val trips by Store.trips.collectAsState()
-    var other by remember { mutableStateOf<String?>(null) }
+    var other by remember { mutableStateOf(startWith) }
     var showAll by remember { mutableStateOf(false) }
     val base = remember(id) { Store.loadTrip(id) }
     if (base == null || base.points.size < 2) { ScreenScaffold("Karşılaştır", onBack = a.back) { EmptyHint("Bu sürüşün rota verisi yok") }; return }
@@ -451,8 +451,8 @@ fun UpdateScreen() {
         msg?.let { Text(it, color = p.text, fontSize = 16.sp) }
         info?.let { i -> BigButton("İndirme sayfasını aç", Icons.Filled.OpenInNew, Modifier.fillMaxWidth(), filled = false) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(i.url))) } } }
         SettingsGroup { SwitchRow("Her gün denetle ve bildir", null, st.updateCheck, Icons.Filled.Notifications) { v -> Store.updateSettings { it.copy(updateCheck = v) } } }
-        SectionTitle("GitHub anahtarı")
-        Text("MotoPlay deposu özel olduğu için denetim, yalnız okuma izinli bir GitHub anahtarı ister (motoplay deposu, Contents: Read-only). Anahtar bu telefonda kalır, yedeğe yazılmaz.", color = p.muted, fontSize = 14.sp)
+        SectionTitle("GitHub anahtarı (isteğe bağlı)")
+        Text("Depo herkese açıkken gerekmez. Depoyu yeniden özel yaparsan, yalnız okuma izinli bir anahtar gir (Contents: Read-only). Anahtar bu telefonda kalır, yedeğe yazılmaz.", color = p.muted, fontSize = 14.sp)
         if (saved) BigButton("Kayıtlı anahtarı sil", Icons.Filled.Delete, Modifier.fillMaxWidth(), color = p.danger, filled = false) { Store.updateToken = ""; saved = false }
         else {
             OutlinedTextField(token, { token = it }, label = { Text("Anahtar") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),

@@ -421,14 +421,15 @@ fun HudScreen() {
             Modifier.fillMaxSize().graphicsLayer { scaleY = if (mirror) -1f else 1f },
             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                val fs = minOf(maxWidth.value * 0.5f, maxHeight.value * 0.92f).sp
                 Text(s.speedKmh.roundToInt().toString(), color = if (s.overLimit) Color(0xFFFF3030) else p.accent,
-                    fontSize = (minOf(maxWidth.value * 0.45f, 300f)).sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
+                    fontSize = fs, lineHeight = fs, maxLines = 1, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(bottom = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("km/sa", color = Color.White, fontSize = 28.sp)
-                s.speedLimit?.let { Spacer(Modifier.width(24.dp)); Text("SINIR $it", color = Color(0xFFFF3030), fontSize = 28.sp, fontWeight = FontWeight.SemiBold) }
-                s.cameraDistanceM?.let { Spacer(Modifier.width(24.dp)); Text("KAMERA ${it.roundToInt()} m", color = Color(0xFFFFC400), fontSize = 28.sp, fontWeight = FontWeight.SemiBold) }
+                s.speedLimit?.let { Spacer(Modifier.width(24.dp)); Text("Sınır $it", color = Color(0xFFFF3030), fontSize = 28.sp, fontWeight = FontWeight.SemiBold) }
+                s.cameraDistanceM?.let { Spacer(Modifier.width(24.dp)); Text("Kamera ${it.roundToInt()} m", color = Color(0xFFFFC400), fontSize = 28.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
         Text("Çift dokun: çık • Uzun bas: ${if (mirror) "aynalamayı kapat" else "cama yansıt (aynala)"}", color = Color.DarkGray, fontSize = 13.sp,

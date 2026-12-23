@@ -298,10 +298,10 @@ private fun StatusBar(onClick: () -> Unit) {
             }
             Spacer(Modifier.width(12.dp))
         }
-        Box(Modifier.size(34.dp).clip(CircleShape).clickable { actions.open(Screen.Notifications) }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp).clickable { actions.open(Screen.Notifications) }, contentAlignment = Alignment.Center) {
             Icon(if (unread > 0) Icons.Filled.NotificationsActive else Icons.Filled.Notifications, "Bildirimler", tint = if (unread > 0) p.text else p.muted, modifier = Modifier.size(21.dp))
-            if (unread > 0) Box(Modifier.align(Alignment.TopEnd).size(16.dp).clip(CircleShape).background(p.danger), contentAlignment = Alignment.Center) {
-                Text(if (unread > 9) "9+" else "$unread", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+            if (unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(top = 2.dp).size(16.dp).clip(CircleShape).background(p.danger), contentAlignment = Alignment.Center) {
+                Text(if (unread > 9) "9+" else "$unread", color = Color.White, fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         Spacer(Modifier.width(10.dp))
