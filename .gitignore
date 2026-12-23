@@ -7,6 +7,6 @@ local.properties
 captures/
 *.jks
 *.keystore
-!app/signing/debug.keystore
 app/src/main/assets/fonts/
 screenshots/
+*.p12

@@ -39,5 +39,6 @@ Geliştirici: **MGLabs by Mahsun**
 GitHub Actions her push'ta APK derler; `main` dalını ve mesajında `[yayin]` geçen commit'leri Releases'e ekler; ayrıca örnek verilerle ekran görüntüleri çıkarıp `screenshots` dalına koyar.
 Yerelde: `./gradlew assembleRelease` (yazı tipleri ilk derlemede Google Fonts deposundan indirilir).
 
-APK, repodaki herkese açık geliştirme anahtarıyla (`app/signing/debug.keystore`) imzalanır; böylece yeni sürümler
-eskisinin üzerine kurulabilir. Play Store'a yüklemek için ayrı, gizli bir imza anahtarı gerekir.
+Yayımlanan APK, depoda bulunmayan bir anahtarla imzalanır. Anahtar GitHub'da `ANDROID_SIGNING` adlı Actions secret'ında durur
+(biçimi: `şifre.base64(PKCS12)`, takma ad `motoplay`). Secret yoksa derleme geçici anahtarla yapılır ve yayımlanmaz.
+Anahtar kaybolursa yeni sürümler eskisinin üstüne kurulamaz; yedeğini güvenli bir yerde sakla.

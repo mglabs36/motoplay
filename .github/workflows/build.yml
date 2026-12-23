@@ -37,6 +37,8 @@ jobs:
           bash .github/gradle-retry.sh testDebugUnitTest --tests "com.motoplay.app.LogicTest" --tests "com.motoplay.app.UpdateTest"
 
       - name: APK derle
+        env:
+          ANDROID_SIGNING: ${{ secrets.ANDROID_SIGNING }}
         run: |
           chmod +x gradlew
           echo "sdk.dir=$ANDROID_HOME" > local.properties
@@ -53,12 +55,25 @@ jobs:
           name: MotoPlay-apk
           path: out/*.apk
 
+      # Yanlış ya da eksik anahtarla imzalanan APK, eskisinin üstüne kurulamaz: yayımlanmadan burada durur
+      - name: İmzayı denetle
+        run: |
+          B=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          G=$("$B/apksigner" verify --print-certs out/*.apk | grep -m1 -i 'certificate SHA-256' | awk '{print $NF}')
+          echo "APK imzası: $G"
+          if [ "$G" = "0044e8364255343102d81bdb5e2bd6a318fe7b4ad081cb7a2978be31c8a368f7" ]; then
+            echo "IMZA=tamam" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ANDROID_SIGNING secret'ı eksik ya da yanlış, bu APK yayımlanamaz"
+          fi
+
       # Deneme derlemeleri yayımlanmaz: main'e gelen ya da mesajında [yayin] geçen commit yayımlanır
       - name: Release oluştur
         if: github.ref_name == 'main' || contains(github.event.head_commit.message, '[yayin]')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          [ "$IMZA" = tamam ] || { echo "::error::ANDROID_SIGNING secret'ı eksik ya da yanlış"; exit 1; }
           gh release create "v4.0.${{ github.run_number }}" out/*.apk \
             --target "${{ github.sha }}" \
             --title "MotoPlay v4.0.${{ github.run_number }}" \
@@ -124,6 +139,8 @@ jobs:
           cache-read-only: false
 
       - name: Eski numaralı deneme APK'si
+        env:
+          ANDROID_SIGNING: ${{ secrets.ANDROID_SIGNING }}
         run: |
           chmod +x gradlew
           echo "sdk.dir=$ANDROID_HOME" > local.properties

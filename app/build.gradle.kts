@@ -18,21 +18,26 @@ android {
         versionName = "4.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
     }
 
+    // İmza anahtarı depoda tutulmaz. GitHub'daki ANDROID_SIGNING secret'ı "şifre.base64(anahtar deposu)" biçimindedir.
+    // Secret yoksa derleme geçici geliştirme anahtarıyla imzalanır; böyle bir APK yayımlanmaz (bkz. build.yml).
+    val signing = System.getenv("ANDROID_SIGNING")?.filterNot { it.isWhitespace() }.orEmpty()
     signingConfigs {
-        // Herkese açık geliştirme anahtarı: her derleme aynı imzayı taşır, böylece
-        // yeni APK eskisinin üzerine kurulabilir. Play Store için ayrı, gizli bir anahtar gerekir.
-        create("motoplay") {
-            storeFile = file("signing/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        if (signing.isNotEmpty()) create("motoplay") {
+            val pass = signing.substringBefore('.')
+            storeFile = File.createTempFile("motoplay", ".p12").apply {
+                deleteOnExit(); writeBytes(java.util.Base64.getDecoder().decode(signing.substringAfter('.')))
+            }
+            storeType = "pkcs12"
+            storePassword = pass
+            keyAlias = "motoplay"
+            keyPassword = pass
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("motoplay")
+            signingConfig = signingConfigs.findByName("motoplay") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {
