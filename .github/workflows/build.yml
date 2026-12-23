@@ -20,20 +20,23 @@ jobs:
           java-version: "17"
 
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Varsayılan dal dışında da önbelleğe yaz, yoksa her derleme her şeyi baştan indirir
+          cache-read-only: false
 
       - name: Hesap testleri
         run: |
           chmod +x gradlew
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          ./gradlew --no-daemon testDebugUnitTest --tests "com.motoplay.app.LogicTest"
+          bash .github/gradle-retry.sh testDebugUnitTest --tests "com.motoplay.app.LogicTest"
 
       - name: APK derle
         run: |
           chmod +x gradlew
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          ./gradlew --no-daemon assembleRelease
+          bash .github/gradle-retry.sh assembleRelease
 
       - name: APK'yi adlandır
         run: |
@@ -68,13 +71,16 @@ jobs:
           java-version: "17"
 
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Varsayılan dal dışında da önbelleğe yaz, yoksa her derleme her şeyi baştan indirir
+          cache-read-only: false
 
       - name: Ekran görüntüsü testleri
         continue-on-error: true
         run: |
           chmod +x gradlew
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          ./gradlew --no-daemon testDebugUnitTest --tests "com.motoplay.app.ScreenshotTest"
+          bash .github/gradle-retry.sh testDebugUnitTest --tests "com.motoplay.app.ScreenshotTest"
 
       - name: Ekran görüntülerini yükle
         env:
