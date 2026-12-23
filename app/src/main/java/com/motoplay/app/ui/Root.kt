@@ -289,7 +289,9 @@ private fun UpdateBanner(allowed: Boolean, modifier: Modifier) {
     val u by com.motoplay.app.work.Updates.state.collectAsState()
     val s by RideRepo.state.collectAsState()
     val i = u.info
-    AnimatedVisibility(allowed && i != null && !u.snoozed && !s.recording && s.speedKmh < 5f, modifier = modifier.padding(16.dp), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+    // dikeyde alt menünün üstünde dursun
+    val portrait = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenHeightDp > it.screenWidthDp }
+    AnimatedVisibility(allowed && i != null && !u.snoozed && !s.recording && s.speedKmh < 5f, modifier = modifier.padding(start = 16.dp, end = 16.dp, bottom = if (portrait) 92.dp else 16.dp), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
         Row(
             Modifier.widthIn(max = 620.dp).clip(RoundedCornerShape(20.dp)).background(p.surface2).border(1.dp, p.stroke, RoundedCornerShape(20.dp)).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically

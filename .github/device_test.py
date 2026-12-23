@@ -57,6 +57,6 @@ end = time.time() + 90
 while time.time() < end and version() != want: time.sleep(2)
 new = version(); print("kurulan:", new)
 if new != want: finish(False, "sürüm değişmedi")
-adb("logcat", "-c"); sh(f"am start -n {P}/.MainActivity"); time.sleep(10); shot("06_yeni_surum")
+adb("logcat", "-c"); tap("Open", 15) or sh(f"am start -n {P}/.MainActivity"); time.sleep(12); shot("06_yeni_surum")
 n = [t for t, _, _ in nodes()]; print(n[:20])
-finish(not fatal() and bool(n) and "Yeni sürüm hazır" not in n and "Başlayalım" not in n, f"{old} -> {new}")
+finish(not fatal() and bool(n) and "Yeni sürüm hazır" not in n and "Başlayalım" not in n and "km/sa" in n, f"{old} -> {new}")
