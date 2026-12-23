@@ -39,7 +39,8 @@ d = f"/data/data/{P}/shared_prefs"
 xml = "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name=\"settings\">{&quot;onboarded&quot;:true}</string></map>"
 open("p.xml", "w").write(xml); adb("push", "p.xml", "/data/local/tmp/p.xml")
 sh(f"mkdir -p {d}; cp /data/local/tmp/p.xml {d}/motoplay.xml; chown -R {uid}:{uid} {d}; chmod 771 {d}; chmod 660 {d}/motoplay.xml; restorecon -R /data/data/{P}")
-adb("logcat", "-c"); sh(f"am start -n {P}/.MainActivity"); time.sleep(12); shot("01_acilis")
+sh("settings put secure immersive_mode_confirmations confirmed")
+adb("logcat", "-c"); sh(f"am start -n {P}/.MainActivity"); time.sleep(12); tap("Got it", 5); shot("01_acilis")
 if fatal(): finish(False, "açılışta çöktü")
 if not tap("Güncelle", 60): finish(False, "güncelleme kartı çıkmadı")
 time.sleep(1); shot("02_indirme")
