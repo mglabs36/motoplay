@@ -19,7 +19,7 @@ import java.net.URL
 import java.util.Locale
 
 data class Member(val id: String, val name: String, val lat: Double, val lon: Double, val speed: Float, val time: Long, val bearing: Float = 0f) {
-    val stale: Boolean get() = System.currentTimeMillis() - time > 120_000
+    val stale: Boolean get() = System.currentTimeMillis() - time > 420_000
 }
 
 data class GroupState(
@@ -51,12 +51,44 @@ object GroupRide {
         }
     }
 
+    private val rnd = java.security.SecureRandom()
+
+    /** 10 karakter (~50 bit): tahmin edilemez. */
     fun newCode(): String {
         val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-        return (1..6).map { chars.random() }.joinToString("")
+        return (1..10).map { chars[rnd.nextInt(chars.length)] }.joinToString("")
     }
 
-    private fun groupTopic(code: String) = "motoplay-g-" + code.uppercase(Locale.US)
+    private var key: javax.crypto.SecretKey? = null
+
+    /** Kanal adı koddan türetilir ama kodu ele vermez; konumlar koddan türetilen anahtarla şifrelenir. */
+    private fun derive(code: String): String {
+        val spec = javax.crypto.spec.PBEKeySpec(code.toCharArray(), "motoplay-grup-v2".toByteArray(), 60_000, 384)
+        val b = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).encoded
+        key = javax.crypto.spec.SecretKeySpec(b.copyOfRange(0, 32), "AES")
+        return "motoplay-g2-" + b.copyOfRange(32, 48).joinToString("") { "%02x".format(it) }
+    }
+
+    private fun seal(s: String): String {
+        val iv = ByteArray(12).also { rnd.nextBytes(it) }
+        val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").apply { init(javax.crypto.Cipher.ENCRYPT_MODE, key, javax.crypto.spec.GCMParameterSpec(128, iv)) }
+        return android.util.Base64.encodeToString(iv + c.doFinal(s.toByteArray()), android.util.Base64.NO_WRAP)
+    }
+
+    private fun open(s: String): String? = runCatching {
+        val b = android.util.Base64.decode(s, android.util.Base64.NO_WRAP)
+        val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").apply { init(javax.crypto.Cipher.DECRYPT_MODE, key, javax.crypto.spec.GCMParameterSpec(128, b, 0, 12)) }
+        String(c.doFinal(b, 12, b.size - 12))
+    }.getOrNull()
+
+    // ntfy ücretsiz hakkı günde 250 mesaj: grup ve canlı paylaşım aynı haktan harcar
+    private fun today() = (System.currentTimeMillis() / 86_400_000L).toString()
+    private fun sentToday(): Int = Store.local("ntfy_count")?.split(":")?.takeIf { it[0] == today() }?.getOrNull(1)?.toIntOrNull() ?: 0
+    @Synchronized private fun countSent() = Store.setLocal("ntfy_count", today() + ":" + (sentToday() + 1))
+    /** İki paylaşım birden açıksa hak ikiye bölünür. */
+    private fun gapMs(min: Int): Long? = com.motoplay.app.ride.NtfyBudget.intervalSec(sentToday())?.let {
+        maxOf(it * (if (groupJob?.isActive == true && liveJob?.isActive == true) 2 else 1), min) * 1000L }
+    private const val LIMIT = "Bugünkü ücretsiz paylaşım hakkı doldu, gece yarısı (UTC) yenilenir"
 
     fun join(code: String) {
         val c = code.trim().uppercase(Locale.US)
@@ -66,11 +98,14 @@ object GroupRide {
         _s.update { it.copy(code = c, members = emptyList(), error = null) }
         warned.clear()
         groupJob = scope.launch {
-            launch { subscribeLoop(groupTopic(c)) }
+            val topic = derive(c)
+            launch { subscribeLoop(topic) }
+            launch { while (isActive) { delay(15_000); checkLost() } }
             while (isActive) {
-                publishSelf(groupTopic(c))
-                checkLost()
-                delay(10_000)
+                val gap = gapMs(30)
+                if (gap == null) { _s.update { it.copy(error = LIMIT) }; delay(10 * 60_000L); continue }
+                publishSelf(topic)
+                delay(gap)
             }
         }
     }
@@ -90,11 +125,14 @@ object GroupRide {
     private fun post(topic: String, body: String, headers: Map<String, String> = emptyMap()): Boolean = runCatching {
         val con = URL(HOST + topic).openConnection() as HttpURLConnection
         con.requestMethod = "POST"; con.doOutput = true; con.connectTimeout = 10_000; con.readTimeout = 10_000
-        con.setRequestProperty("User-Agent", "MotoPlay/4.1")
+        con.setRequestProperty("User-Agent", "MotoPlay/5.0")
         headers.forEach { (k, v) -> con.setRequestProperty(k, v) }
         con.outputStream.use { it.write(body.toByteArray()) }
-        val ok = con.responseCode in 200..299
-        con.disconnect(); ok
+        val code = con.responseCode
+        con.disconnect()
+        if (code in 200..299) countSent()
+        else if (code == 429) _s.update { it.copy(error = "Paylaşım servisi yoğun, birazdan tekrar denenecek") }
+        code in 200..299
     }.getOrDefault(false)
 
     private fun publishSelf(topic: String) {
@@ -103,16 +141,16 @@ object GroupRide {
         val o = JSONObject().put("id", myId).put("n", Store.settings.value.riderName.ifBlank { "Sürücü" })
             .put("la", r.lat).put("lo", r.lon).put("s", r.speedKmh.toDouble()).put("b", r.bearing.toDouble())
         // mesajlar 1 saat saklanır, böylece yeni katılan hemen herkesi görür
-        val ok = post(topic, o.toString())
+        val ok = post(topic, seal(o.toString()))
         _s.update { it.copy(connected = ok || it.connected, error = if (ok) null else "Bağlantı yok, tekrar deneniyor…") }
     }
 
     private suspend fun subscribeLoop(topic: String) {
         while (currentCoroutineContext().isActive) {
             runCatching {
-                val con = URL("$HOST$topic/json?since=10m").openConnection() as HttpURLConnection
+                val con = URL("$HOST$topic/json?since=20m").openConnection() as HttpURLConnection
                 con.connectTimeout = 15_000; con.readTimeout = 90_000
-                con.setRequestProperty("User-Agent", "MotoPlay/4.1")
+                con.setRequestProperty("User-Agent", "MotoPlay/5.0")
                 _s.update { it.copy(connected = true, error = null) }
                 BufferedReader(InputStreamReader(con.inputStream)).use { br ->
                     while (currentCoroutineContext().isActive) {
@@ -129,7 +167,7 @@ object GroupRide {
     private fun handleLine(line: String) {
         val ev = runCatching { JSONObject(line) }.getOrNull() ?: return
         if (ev.optString("event") != "message") return
-        val m = runCatching { JSONObject(ev.optString("message")) }.getOrNull() ?: return
+        val m = runCatching { JSONObject(open(ev.optString("message"))!!) }.getOrNull() ?: return
         val id = m.optString("id")
         if (id.isBlank() || id == myId) return
         val mem = Member(id, m.optString("n", "Sürücü"), m.optDouble("la"), m.optDouble("lo"), m.optDouble("s").toFloat(),
@@ -162,6 +200,8 @@ object GroupRide {
         _s.update { it.copy(liveTopic = topic) }
         liveJob = scope.launch {
             while (isActive) {
+                val gap = gapMs(Store.settings.value.liveIntervalSec.coerceAtLeast(30))
+                if (gap == null) { _s.update { it.copy(error = LIMIT) }; delay(10 * 60_000L); continue }
                 val r = RideRepo.state.value
                 if (!r.lat.isNaN()) {
                     val name = Store.settings.value.riderName.ifBlank { "Sürücü" }
@@ -171,7 +211,7 @@ object GroupRide {
                     val ok = post(topic, text, mapOf("Title" to "MotoPlay canlı konum", "Click" to link, "Tags" to "motorcycle", "Priority" to "1"))
                     if (ok) _s.update { it.copy(liveSentAt = System.currentTimeMillis()) }
                 }
-                delay(Store.settings.value.liveIntervalSec.coerceAtLeast(15) * 1000L)
+                delay(gap)
             }
         }
     }

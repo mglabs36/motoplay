@@ -121,7 +121,7 @@ fun TouchLockOverlay() {
                 Icon(Icons.Filled.Lock, null, tint = Color.White, modifier = Modifier.size(18.dp))
             }
             Spacer(Modifier.width(10.dp))
-            Text("Kilitli • açmak için basılı tut", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("Kilitli • açmak için basılı tut", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

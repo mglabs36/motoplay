@@ -25,8 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -62,26 +60,24 @@ fun Modifier.pressable(enabled: Boolean = true, haptic: Boolean = true, onClick:
     return this.scale(sc).clickable(interactionSource = src, indication = null) { if (haptic) h(); onClick() }
 }
 
-val CardShape = RoundedCornerShape(26.dp)
+val CardShape = RoundedCornerShape(20.dp)
+private val trLoc = java.util.Locale("tr", "TR")
 
-/** Panel kartlarının ortak zemini. */
+/** TAMAMI BÜYÜK yazılmış başlıkları normal yazıma çevirir. */
+fun calmCase(s: String): String = if (s.length > 3 && s == s.uppercase(trLoc)) s.lowercase(trLoc).replaceFirstChar { it.uppercase(trLoc) } else s
+
+/** Panel kartlarının ortak zemini: düz yüzey, ince kenar. Vurgu, renkli kenar ve çok hafif tonla verilir. */
 @Composable
-fun MotoCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, highlight: Color? = null, padding: Dp = 14.dp, content: @Composable BoxScope.() -> Unit) {
+fun MotoCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, highlight: Color? = null, padding: Dp = 16.dp, content: @Composable BoxScope.() -> Unit) {
     val p = LocalPalette.current
+    val shape = RoundedCornerShape(p.radius.dp)
     Box(
         modifier
             .then(if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier)
-            .then(if (highlight != null && !p.isLight) Modifier.drawBehind {
-                drawRoundRect(highlight.copy(alpha = 0.18f), topLeft = Offset(-6f, -6f), size = Size(size.width + 12f, size.height + 12f), cornerRadius = CornerRadius(34.dp.toPx()))
-            } else Modifier)
-            .clip(RoundedCornerShape(p.radius.dp))
-            .background(Brush.verticalGradient(listOf(p.surface2, p.surface)))
-            .border(BorderStroke(if (highlight != null) 2.dp else 1.dp, highlight ?: p.stroke), RoundedCornerShape(p.radius.dp))
-            .drawBehind {
-                // üst kenarda ince parlama
-                drawLine(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = if (p.isLight) 0.6f else 0.08f), Color.Transparent)),
-                    Offset(size.width * 0.1f, 1.5f), Offset(size.width * 0.9f, 1.5f), strokeWidth = 2f)
-            }
+            .clip(shape)
+            .background(p.surface)
+            .then(if (highlight != null) Modifier.background(highlight.copy(alpha = 0.07f)) else Modifier)
+            .border(BorderStroke(1.dp, highlight?.copy(alpha = 0.65f) ?: p.stroke), shape)
             .padding(padding),
         content = content
     )
@@ -91,62 +87,48 @@ fun MotoCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, highl
 fun CardLabel(text: String, icon: ImageVector? = null, modifier: Modifier = Modifier, color: Color? = null) {
     val p = LocalPalette.current
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        if (icon != null) { Icon(icon, null, tint = color ?: p.accent, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(6.dp)) }
-        Text(text.uppercase(), color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (icon != null) { Icon(icon, null, tint = color ?: p.muted, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(7.dp)) }
+        Text(calmCase(text), color = color ?: p.muted, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/**
- * 3 boyutlu tuş: altta koyu "yan yüz", üstte parlak yüz. Basınca yüz aşağı iner,
- * hafif küçülür ve parlar; bırakınca yaylanarak geri çıkar.
- */
+/** İnce hatlı kaydırıcı. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Key3D(
-    modifier: Modifier = Modifier,
-    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(18.dp),
-    face: Brush,
-    side: Color,
-    border: Color = Color.Transparent,
-    depth: Dp = 5.dp,
-    fill: Boolean = false,
-    onClick: () -> Unit,
-    content: @Composable BoxScope.() -> Unit,
-) {
+fun MotoSlider(value: Float, onValueChange: (Float) -> Unit, modifier: Modifier = Modifier, valueRange: ClosedFloatingPointRange<Float> = 0f..1f, steps: Int = 0, color: Color? = null) {
+    val p = LocalPalette.current
+    val c = color ?: p.accent
+    Slider(value = value.coerceIn(valueRange), onValueChange = onValueChange, modifier = modifier, valueRange = valueRange, steps = steps,
+        thumb = { Box(Modifier.size(22.dp).clip(CircleShape).background(if (p.isLight) Color.White else p.text).border(5.dp, c, CircleShape)) },
+        track = { st ->
+            val span = st.valueRange.endInclusive - st.valueRange.start
+            val f = if (span > 0f) ((st.value - st.valueRange.start) / span).coerceIn(0f, 1f) else 0f
+            Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+                drawRoundRect(p.track, cornerRadius = CornerRadius(size.height / 2))
+                drawRoundRect(c, size = Size(size.width * f, size.height), cornerRadius = CornerRadius(size.height / 2))
+            }
+        })
+}
+
+/** Düz tuş: basınca hafif küçülür ve aydınlanır. */
+@Composable
+fun FlatKey(modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(14.dp), color: Color, border: Color = Color.Transparent,
+            fill: Boolean = false, onClick: () -> Unit, content: @Composable BoxScope.() -> Unit) {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
-    val press by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 900f), label = "k3d")
+    val press by animateFloatAsState(if (pressed) 1f else 0f, spring(stiffness = 1200f), label = "key")
     val h = rememberHaptic()
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val depthPx = with(density) { depth.toPx() }
-    val dir = androidx.compose.ui.platform.LocalLayoutDirection.current
     Box(
-        modifier
-            .clickable(interactionSource = src, indication = null) { h(); onClick() }
-            .drawBehind {
-                val faceSize = Size(size.width, size.height - depthPx)
-                val outline = shape.createOutline(faceSize, dir, this)
-                // gölge + yan yüz
-                translate(0f, depthPx + 2f) { drawOutline(outline, Color.Black.copy(alpha = 0.30f)) }
-                translate(0f, depthPx) { drawOutline(outline, side) }
-                // üst yüz
-                translate(0f, depthPx * 0.8f * press) {
-                    drawOutline(outline, face)
-                    drawOutline(outline, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.20f), Color.Transparent), endY = faceSize.height * 0.5f))
-                    if (press > 0.01f) drawOutline(outline, Color.White.copy(alpha = 0.10f * press))
-                    if (border != Color.Transparent) drawOutline(outline, border, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
-                }
-            }
-            .padding(bottom = depth),
+        modifier.graphicsLayer { val s = 1f - 0.03f * press; scaleX = s; scaleY = s }
+            .clip(shape).background(color)
+            .drawBehind { if (press > 0.01f) drawRect(Color.White.copy(alpha = 0.10f * press)) }
+            .border(1.dp, border, shape)
+            .clickable(interactionSource = src, indication = null) { h(); onClick() },
         contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.then(if (fill) Modifier.fillMaxSize() else Modifier).graphicsLayer { translationY = depthPx * 0.8f * press },
-            contentAlignment = Alignment.Center, content = content,
-        )
-    }
+    ) { Box(if (fill) Modifier.fillMaxSize() else Modifier, contentAlignment = Alignment.Center, content = content) }
 }
 
-private fun onColor(c: Color) = if (c.red * 0.299f + c.green * 0.587f + c.blue * 0.114f > 0.6f) Color.Black else Color.White
+fun onColor(c: Color) = if (c.red * 0.299f + c.green * 0.587f + c.blue * 0.114f > 0.6f) Color.Black else Color.White
 
 /** Eldivenle basılabilecek büyük 3D buton. */
 @Composable
@@ -161,17 +143,12 @@ fun BigButton(
 ) {
     val p = LocalPalette.current
     val c = color ?: p.accent
-    val content = if (filled) onColor(c) else c
-    Key3D(
-        modifier.heightIn(min = height),
-        face = if (filled) Brush.verticalGradient(listOf(lerpColor(c, Color.White, 0.12f), c)) else Brush.verticalGradient(listOf(p.surface2, p.surface)),
-        side = if (filled) lerpColor(c, Color.Black, 0.5f) else lerpColor(p.surface, Color.Black, 0.5f),
-        border = if (filled) Color.Transparent else c.copy(alpha = 0.55f),
-        depth = 5.dp, onClick = onClick,
-    ) {
-        Row(Modifier.heightIn(min = height - 5.dp).padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            if (icon != null) { Icon(icon, null, tint = content, modifier = Modifier.size(24.dp)); if (text.isNotEmpty()) Spacer(Modifier.width(10.dp)) }
-            if (text.isNotEmpty()) Text(text, color = content, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    // ikincil tuşlar sakin durur: yalnız özel renk verildiyse yazı renklenir
+    val content = if (filled) onColor(c) else color ?: p.text
+    FlatKey(modifier.heightIn(min = height), color = if (filled) c else p.surface2, border = if (filled) Color.Transparent else p.stroke, onClick = onClick) {
+        Row(Modifier.heightIn(min = height).padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            if (icon != null) { Icon(icon, null, tint = content, modifier = Modifier.size(22.dp)); if (text.isNotEmpty()) Spacer(Modifier.width(10.dp)) }
+            if (text.isNotEmpty()) Text(text, color = content, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -184,14 +161,7 @@ fun lerpColor(a: Color, b: Color, t: Float) = Color(
 fun RoundIconButton(icon: ImageVector, size: Dp = 64.dp, filled: Boolean = false, tint: Color? = null, desc: String? = null, onClick: () -> Unit) {
     val p = LocalPalette.current
     val c = tint ?: p.accent
-    val depth = (size.value * 0.07f).coerceIn(3f, 6f).dp
-    Key3D(
-        Modifier.size(size), shape = CircleShape,
-        face = if (filled) Brush.verticalGradient(listOf(lerpColor(c, Color.White, 0.15f), c)) else Brush.verticalGradient(listOf(lerpColor(p.surface2, Color.White, 0.04f), p.surface)),
-        side = if (filled) lerpColor(c, Color.Black, 0.5f) else lerpColor(p.surface, Color.Black, 0.55f),
-        border = if (filled) Color.Transparent else p.stroke,
-        depth = depth, fill = true, onClick = onClick,
-    ) {
+    FlatKey(Modifier.size(size), shape = CircleShape, color = if (filled) c else p.surface2, border = if (filled) Color.Transparent else p.stroke, fill = true, onClick = onClick) {
         Icon(icon, desc, tint = if (filled) onColor(c) else (tint ?: p.text), modifier = Modifier.size(size * 0.44f))
     }
 }
@@ -209,11 +179,11 @@ fun ScreenScaffold(
 ) {
     val p = LocalPalette.current
     Column(Modifier.fillMaxSize().background(p.bg)) {
-        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundIconButton(Icons.AutoMirrored.Filled.ArrowBack, size = 52.dp, desc = "Geri", onClick = onBack)
-            Spacer(Modifier.width(16.dp))
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundIconButton(Icons.AutoMirrored.Filled.ArrowBack, size = 48.dp, desc = "Geri", onClick = onBack)
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, color = p.text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, color = p.text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (subtitle != null) Text(subtitle, color = p.muted, fontSize = 14.sp, maxLines = 1)
             }
             actions()
@@ -232,7 +202,7 @@ fun ScreenScaffold(
 @Composable
 fun SectionTitle(text: String) {
     val p = LocalPalette.current
-    Text(text.uppercase(), color = p.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp, modifier = Modifier.padding(start = 6.dp, top = 12.dp))
+    Text(calmCase(text), color = p.muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 14.dp))
 }
 
 private val LocalInGroup = staticCompositionLocalOf { false }
@@ -244,12 +214,12 @@ fun SettingsGroup(title: String? = null, footer: String? = null, content: @Compo
     Column {
         if (title != null) { SectionTitle(title); Spacer(Modifier.height(6.dp)) }
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.stroke).border(1.dp, p.stroke, RoundedCornerShape(20.dp)),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.stroke).border(1.dp, p.stroke, RoundedCornerShape(18.dp)),
             verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
             CompositionLocalProvider(LocalInGroup provides true) { content() }
         }
-        if (footer != null) Text(footer, color = p.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp))
+        if (footer != null) Text(footer, color = p.muted, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp))
     }
 }
 
@@ -266,8 +236,8 @@ private fun rowModifier(onClick: (() -> Unit)?): Modifier {
 @Composable
 fun IconTile(icon: ImageVector, color: Color? = null, size: Dp = 36.dp) {
     val p = LocalPalette.current
-    val c = color ?: p.accent
-    Box(Modifier.size(size).clip(RoundedCornerShape(10.dp)).background(c.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+    val c = color ?: p.text.copy(alpha = 0.86f)
+    Box(Modifier.size(size).clip(RoundedCornerShape(10.dp)).background(color?.copy(alpha = 0.14f) ?: p.surface2), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = c, modifier = Modifier.size(size * 0.58f))
     }
 }
@@ -278,7 +248,7 @@ fun SettingRow(title: String, subtitle: String? = null, icon: ImageVector? = nul
     Row(rowModifier(onClick).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) { IconTile(icon, iconColor); Spacer(Modifier.width(14.dp)) }
         Column(Modifier.weight(1f)) {
-            Text(title, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, color = p.text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             if (subtitle != null) Text(subtitle, color = p.muted, fontSize = 13.sp, lineHeight = 17.sp)
         }
         if (trailing != null) { Spacer(Modifier.width(8.dp)); trailing() }
@@ -305,9 +275,8 @@ private fun com.motoplay.app.ui.theme.MotoPalette.onAccentSafe() = onAccent
 fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRange<Float>, steps: Int = 0, label: (Float) -> String, onChange: (Float) -> Unit) {
     val p = LocalPalette.current
     Column(rowModifier(null).padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Row { Text(title, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text(label(value), color = p.accent, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
-        Slider(value = value, onValueChange = onChange, valueRange = range, steps = steps,
-            colors = SliderDefaults.colors(thumbColor = p.accent, activeTrackColor = p.accent, inactiveTrackColor = p.track))
+        Row { Text(title, color = p.text, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)); Text(label(value), color = p.muted, fontSize = 16.sp, fontWeight = FontWeight.Medium) }
+        MotoSlider(value, onChange, valueRange = range, steps = steps)
     }
 }
 
@@ -315,7 +284,7 @@ fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRange<Float
 fun <T> ChoiceRow(title: String, options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
     val p = LocalPalette.current
     Column(rowModifier(null).padding(14.dp)) {
-        Text(title, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, color = p.text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(10.dp))
         FlowRowCompat(spacing = 8.dp) {
             options.forEach { o ->
@@ -368,12 +337,12 @@ fun MotoTextField(value: String, onChange: (String) -> Unit, label: String, modi
 @Composable
 fun StatTile(label: String, value: String, modifier: Modifier = Modifier, unit: String = "", icon: ImageVector? = null) {
     val p = LocalPalette.current
-    Column(modifier.clip(RoundedCornerShape(18.dp)).background(Brush.verticalGradient(listOf(p.surface2, p.surface))).border(1.dp, p.stroke, RoundedCornerShape(18.dp)).padding(14.dp)) {
+    Column(modifier.clip(RoundedCornerShape(18.dp)).background(p.surface).border(1.dp, p.stroke, RoundedCornerShape(18.dp)).padding(14.dp)) {
         CardLabel(label, icon)
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, color = p.text, fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, maxLines = 1)
-            if (unit.isNotEmpty()) Text(" $unit", color = p.muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 5.dp), maxLines = 1)
+            Text(value, color = p.text, fontSize = 30.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, maxLines = 1)
+            if (unit.isNotEmpty()) Text(" $unit", color = p.muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 3.dp), maxLines = 1)
         }
     }
 }
@@ -412,10 +381,10 @@ fun EmptyHint(text: String, icon: ImageVector? = null) {
 @Composable
 fun Pill(text: String, color: Color, modifier: Modifier = Modifier, icon: ImageVector? = null, filled: Boolean = false) {
     Row(
-        modifier.clip(RoundedCornerShape(50)).background(if (filled) color else color.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 4.dp),
+        modifier.clip(RoundedCornerShape(8.dp)).background(if (filled) color else color.copy(alpha = 0.14f)).padding(horizontal = 9.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) { Icon(icon, null, tint = if (filled) Color.White else color, modifier = Modifier.size(14.dp)); Spacer(Modifier.width(4.dp)) }
-        Text(text, color = if (filled) Color.White else color, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(calmCase(text), color = if (filled) Color.White else color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }

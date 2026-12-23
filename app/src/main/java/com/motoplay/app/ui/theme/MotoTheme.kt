@@ -62,7 +62,7 @@ data class MotoPalette(
     val carbon: Boolean = false,
     val glow: Boolean = false,
     val defaultGauge: GaugeStyle = GaugeStyle.ANALOG,
-    val radius: Int = 26,
+    val radius: Int = 20,
     val custom: Boolean = false,
 ) {
     val digitFont: FontFamily get() = when (digitStyle) {
@@ -71,15 +71,15 @@ data class MotoPalette(
         3 -> MotoFonts.ui
         else -> MotoFonts.digits
     }
-    val stroke: Color get() = if (isLight) Color(0x14000000) else Color(0x14FFFFFF)
+    val stroke: Color get() = if (isLight) Color(0x14000000) else Color(0x12FFFFFF)
     val onAccent: Color get() = if (accent.luminanceApprox() > 0.6f) Color.Black else Color.White
 }
 
 object Palettes {
     val sport = MotoPalette(
-        "sport", "Sport", bg = Color(0xFF050607), surface = Color(0xFF101214), surface2 = Color(0xFF181B1F),
-        accent = Color(0xFFFF2B2B), accent2 = Color(0xFFFFFFFF), text = Color(0xFFF4F5F7), muted = Color(0xFF8E949C),
-        track = Color(0xFF22262B), danger = Color(0xFFFF3B30), good = Color(0xFF30D158), glow = true,
+        "sport", "Sport", bg = Color(0xFF090A0C), surface = Color(0xFF121418), surface2 = Color(0xFF1C1F24),
+        accent = Color(0xFFF5333F), accent2 = Color(0xFFFFFFFF), text = Color(0xFFF3F4F6), muted = Color(0xFF9BA2AD),
+        track = Color(0xFF2A2E35), danger = Color(0xFFFF4B3E), good = Color(0xFF3CCB7F),
     )
     val dark = MotoPalette(
         "dark", "Gece Mavisi", bg = Color(0xFF020306), surface = Color(0xFF0E1218), surface2 = Color(0xFF161B24),

@@ -2,6 +2,15 @@ package com.motoplay.app.util
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.UtteranceProgressListener
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -57,43 +66,102 @@ object Fmt {
     fun seconds(ms: Long) = "%.2f sn".format(tr, ms / 1000f)
 }
 
-/** Sesli uyarılar (kask interkomundan duyulur). */
+/** Sesli uyarılar (kask interkomundan duyulur). Konuşurken müziği kısar, bitince geri açar. */
 object Speaker {
     private var tts: TextToSpeech? = null
-    private var ready = false
+    @Volatile private var ready = false
+    private var am: AudioManager? = null
+    private var focus: AudioFocusRequest? = null
+    private val pending = java.util.concurrent.atomic.AtomicInteger(0)
+    /** Motor hazır olmadan gelen son uyarı kaybolmasın. */
+    @Volatile private var early: String? = null
+    private val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
 
     fun init(ctx: Context) {
         if (tts != null) return
+        am = ctx.applicationContext.getSystemService(AudioManager::class.java)
         tts = TextToSpeech(ctx.applicationContext) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 tts?.language = Locale("tr", "TR")
-                tts?.setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
-                )
+                tts?.setAudioAttributes(attrs)
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) {}
+                    override fun onDone(id: String?) = finished()
+                    @Deprecated("Deprecated in Java") override fun onError(id: String?) = finished()
+                    override fun onStop(id: String?, interrupted: Boolean) = finished()
+                })
                 ready = true
+                early?.let { early = null; speak(it) }
             }
         }
     }
 
     fun say(text: String, force: Boolean = false) {
         if (!force && !Store.settings.value.voiceAlerts) return
-        if (ready) tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "mp" + System.nanoTime())
+        if (ready) speak(text) else early = text
+    }
+
+    private fun speak(text: String) {
+        pending.incrementAndGet()
+        duck()
+        if (tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "mp" + System.nanoTime()) != TextToSpeech.SUCCESS) finished()
+    }
+
+    private fun finished() { if (pending.updateAndGet { (it - 1).coerceAtLeast(0) } == 0) unduck() }
+
+    @Suppress("DEPRECATION")
+    private fun duck() {
+        val m = am ?: return
+        if (Build.VERSION.SDK_INT >= 26) {
+            val r = focus ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build().also { focus = it }
+            runCatching { m.requestAudioFocus(r) }
+        } else runCatching { m.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun unduck() {
+        val m = am ?: return
+        if (Build.VERSION.SDK_INT >= 26) focus?.let { runCatching { m.abandonAudioFocusRequest(it) } } else runCatching { m.abandonAudioFocus(null) }
     }
 }
 
 object Sms {
+    enum class Result { SENT, FAILED, NO_PERMISSION }
+
+    fun send(ctx: Context, phone: String, text: String): Boolean = sendTracked(ctx, phone, text) {}
+
+    /**
+     * SMS'i gönderir ve telefonun gerçek gönderim sonucunu [onResult] ile bildirir (ana iş parçacığında, bir kez).
+     * 60 sn içinde sonuç gelmezse başarısız sayılır.
+     */
     @SuppressLint("MissingPermission")
-    fun send(ctx: Context, phone: String, text: String): Boolean {
-        if (!ctx.has(Manifest.permission.SEND_SMS)) return false
+    fun sendTracked(ctx: Context, phone: String, text: String, onResult: (Result) -> Unit): Boolean {
+        val app = ctx.applicationContext
+        val main = Handler(Looper.getMainLooper())
+        if (!app.has(Manifest.permission.SEND_SMS)) { main.post { onResult(Result.NO_PERMISSION) }; return false }
         return try {
-            val sm: SmsManager = if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(SmsManager::class.java)
-            else SmsManager.getDefault()
+            val sm: SmsManager = if (Build.VERSION.SDK_INT >= 31) app.getSystemService(SmsManager::class.java)
+            else @Suppress("DEPRECATION") SmsManager.getDefault()
             val parts = sm.divideMessage(text)
-            sm.sendMultipartTextMessage(phone, null, parts, null, null)
+            val action = "com.motoplay.app.SMS_SENT." + System.nanoTime()
+            var left = parts.size; var ok = true; var done = false
+            lateinit var rec: BroadcastReceiver
+            fun finish(r: Result) { if (done) return; done = true; runCatching { app.unregisterReceiver(rec) }; onResult(r) }
+            rec = object : BroadcastReceiver() {
+                override fun onReceive(c: Context?, i: Intent?) {
+                    if (resultCode != Activity.RESULT_OK) ok = false
+                    if (--left <= 0) finish(if (ok) Result.SENT else Result.FAILED)
+                }
+            }
+            ContextCompat.registerReceiver(app, rec, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
+            main.postDelayed({ finish(Result.FAILED) }, 60_000)
+            val pis = ArrayList(parts.indices.map { k ->
+                PendingIntent.getBroadcast(app, k, Intent(action).setPackage(app.packageName), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT)
+            })
+            sm.sendMultipartTextMessage(phone, null, parts, pis, null)
             true
-        } catch (e: Exception) { false }
+        } catch (e: Exception) { main.post { onResult(Result.FAILED) }; false }
     }
 }
 

@@ -210,7 +210,7 @@ private fun Background(st: AppSettings) {
         Box(Modifier.fillMaxSize().background(p.bg.copy(alpha = st.wallpaperDim)))
     } else if (p.carbon) CarbonBackground(Modifier.fillMaxSize())
     else Box(Modifier.fillMaxSize().background(p.bg).background(
-        Brush.radialGradient(listOf(p.accent.copy(alpha = if (p.isLight) 0.05f else 0.07f), Color.Transparent), center = Offset(0f, 0f), radius = 1400f)
+        Brush.radialGradient(listOf(p.accent.copy(alpha = if (p.glow) 0.06f else 0f), Color.Transparent), center = Offset(0f, 0f), radius = 1400f)
     ))
 }
 
@@ -235,13 +235,11 @@ fun Modifier.pageTransition(t: Transition, offset: Float): Modifier = graphicsLa
 @Composable
 private fun PageDots(pages: List<DashPage>, current: Int) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         pages.forEachIndexed { i, _ ->
-            val w by animateDpAsState(if (i == current) 22.dp else 7.dp, label = "dot")
-            Box(Modifier.padding(horizontal = 3.dp).height(7.dp).width(w).clip(CircleShape).background(if (i == current) p.accent else p.muted.copy(alpha = 0.35f)))
+            val w by animateDpAsState(if (i == current) 18.dp else 6.dp, label = "dot")
+            Box(Modifier.padding(horizontal = 3.dp).height(6.dp).width(w).clip(CircleShape).background(if (i == current) p.text else p.muted.copy(alpha = 0.35f)))
         }
-        Spacer(Modifier.width(10.dp))
-        Text(pages.getOrNull(current)?.name?.uppercase() ?: "", color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
     }
 }
 
@@ -254,28 +252,33 @@ private fun StatusBar(onClick: () -> Unit) {
     val ride by RideRepo.state.collectAsState()
     val now by produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) } }
     val sys by produceState(SysInfo()) { while (true) { value = readSysInfo(ctx); kotlinx.coroutines.delay(15_000) } }
+    val wide = LocalConfiguration.current.screenWidthDp > 600
     val inf = rememberInfiniteTransition(label = "sb")
     val pulse by inf.animateFloat(0.3f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "p")
     Row(
         Modifier.fillMaxWidth().height(52.dp).clickable { onClick() }.padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(SimpleDateFormat("HH:mm", Locale("tr")).format(Date(now)), color = p.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
+        Text(SimpleDateFormat("HH:mm", Locale("tr")).format(Date(now)), color = p.text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
         Spacer(Modifier.width(8.dp))
-        Text(SimpleDateFormat("EEE d MMM", Locale("tr")).format(Date(now)), color = p.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.width(14.dp))
+        if (wide || !ride.recording) Text(SimpleDateFormat("d MMM EEE", Locale("tr")).format(Date(now)), color = p.muted, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Spacer(Modifier.width(18.dp))
         if (ride.recording) {
-            Row(Modifier.clip(RoundedCornerShape(50)).background(p.danger.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(9.dp).clip(CircleShape).background(p.danger.copy(alpha = pulse)))
-                Spacer(Modifier.width(6.dp))
-                Text("REC  ${com.motoplay.app.util.Fmt.duration(now - ride.recordStart)}  •  %.1f km".format(ride.distanceM / 1000), color = p.danger, fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(p.danger.copy(alpha = pulse)))
+                Spacer(Modifier.width(8.dp))
+                Text("${com.motoplay.app.util.Fmt.duration(now - ride.recordStart)}   %.1f km".format(ride.distanceM / 1000), color = p.text, fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, maxLines = 1, softWrap = false)
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(16.dp))
         }
         val dest = ride.destination
         if (dest != null && ride.destRemainingM != null) Box(Modifier.clickable { actions.open(Screen.Drive) }) {
-            Pill("${com.motoplay.app.util.Fmt.km(ride.destRemainingM!!)}" + (ride.destEtaMs?.let { " • " + com.motoplay.app.util.Fmt.time(it) } ?: ""), p.accent, icon = Icons.Filled.Flag)
+            if (wide) Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Flag, null, tint = p.muted, modifier = Modifier.size(17.dp))
+                Text(" ${com.motoplay.app.util.Fmt.km(ride.destRemainingM!!)}" + (ride.destEtaMs?.let { ", varış " + com.motoplay.app.util.Fmt.time(it) } ?: ""),
+                    color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+            }
         }
         Spacer(Modifier.weight(1f))
         ride.weather?.let { w ->
@@ -291,27 +294,27 @@ private fun StatusBar(onClick: () -> Unit) {
                 .padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.ScreenLockRotation, "Yön kilidi", tint = p.accent, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Kilitli", color = p.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Kilitli", color = p.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.width(12.dp))
         }
         Box(Modifier.size(34.dp).clip(CircleShape).clickable { actions.open(Screen.Notifications) }, contentAlignment = Alignment.Center) {
-            Icon(if (unread > 0) Icons.Filled.NotificationsActive else Icons.Filled.Notifications, "Bildirimler", tint = if (unread > 0) p.accent else p.muted, modifier = Modifier.size(20.dp))
+            Icon(if (unread > 0) Icons.Filled.NotificationsActive else Icons.Filled.Notifications, "Bildirimler", tint = if (unread > 0) p.text else p.muted, modifier = Modifier.size(21.dp))
             if (unread > 0) Box(Modifier.align(Alignment.TopEnd).size(16.dp).clip(CircleShape).background(p.danger), contentAlignment = Alignment.Center) {
-                Text(if (unread > 9) "9+" else "$unread", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text(if (unread > 9) "9+" else "$unread", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         Spacer(Modifier.width(10.dp))
-        if (sys.headset) { Icon(Icons.Filled.Headset, "Kulaklık bağlı", tint = p.accent, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)) }
-        Icon(if (ride.hasFix) Icons.Filled.GpsFixed else Icons.Filled.GpsNotFixed, "GPS", tint = if (ride.hasFix) p.good else p.warn, modifier = Modifier.size(20.dp))
+        if (sys.headset) { Icon(Icons.Filled.Headset, "Kulaklık bağlı", tint = p.muted, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)) }
+        Icon(if (ride.hasFix) Icons.Filled.GpsFixed else Icons.Filled.GpsNotFixed, "GPS", tint = if (ride.hasFix) p.muted else p.warn, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
         if (sys.battery >= 0) {
             Icon(if (sys.charging) Icons.Filled.BatteryChargingFull else Icons.Filled.BatteryStd, null,
                 tint = if (sys.battery in 0..19 && !sys.charging) p.danger else p.muted, modifier = Modifier.size(20.dp).rotate(90f))
-            Text("${sys.battery}%", color = p.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text("%${sys.battery}", color = p.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.width(10.dp))
         }
-        Icon(Icons.Filled.ExpandMore, "Hızlı ayarlar", tint = p.muted, modifier = Modifier.size(22.dp))
+        if (wide) Icon(Icons.Filled.ExpandMore, "Hızlı ayarlar", tint = p.muted, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -339,53 +342,45 @@ private fun Dock(landscape: Boolean, pages: List<DashPage>, pagerState: PagerSta
     val actions = LocalActions.current
     val np by com.motoplay.app.media.MediaHub.now.collectAsState()
     val scope = rememberCoroutineScope()
-    val btn = 56.dp
 
     @Composable
-    fun DockIcon(icon: ImageVector, desc: String, selected: Boolean = false, round: Boolean = false, onClick: () -> Unit) {
-        val shape = if (round) CircleShape else RoundedCornerShape(18.dp)
-        Key3D(
-            Modifier.size(btn + 4.dp), shape = shape,
-            face = if (selected) Brush.verticalGradient(listOf(lerpColor(p.accent, Color.White, 0.12f), p.accent)) else Brush.verticalGradient(listOf(lerpColor(p.surface2, Color.White, 0.05f), p.surface)),
-            side = if (selected) lerpColor(p.accent, Color.Black, 0.5f) else lerpColor(p.surface, Color.Black, 0.55f),
-            border = if (selected) Color.Transparent else p.stroke, depth = 4.dp, fill = true, onClick = onClick,
-        ) { Icon(icon, desc, tint = if (selected) p.onAccent else p.text, modifier = Modifier.size(btn * 0.46f)) }
+    fun DockIcon(icon: ImageVector, desc: String, size: Dp, selected: Boolean = false, onClick: () -> Unit) {
+        FlatKey(Modifier.size(size), shape = RoundedCornerShape(size * 0.28f), color = if (selected) p.surface2 else Color.Transparent, fill = true, onClick = onClick) {
+            Icon(icon, desc, tint = if (selected) p.accent else p.muted, modifier = Modifier.size(size * 0.48f))
+        }
     }
 
     @Composable
-    fun NowPlaying() {
-        Box(Modifier.size(btn).pressable { actions.open(Screen.Music) }.clip(RoundedCornerShape(18.dp))
-            .background(Brush.linearGradient(listOf(p.accent.copy(alpha = 0.6f), p.surface2))), contentAlignment = Alignment.Center) {
+    fun NowPlaying(size: Dp) {
+        Box(Modifier.size(size).pressable { actions.open(Screen.Music) }.clip(RoundedCornerShape(size * 0.28f)), contentAlignment = Alignment.Center) {
             val art = np.art
-            if (art != null) Image(art.asImageBitmap(), "Çalan", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            else Icon(Icons.Filled.MusicNote, "Müzik", tint = Color.White, modifier = Modifier.size(btn * 0.44f))
-            if (np.playing) Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(18.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)),
-                contentAlignment = Alignment.Center) { Icon(Icons.Filled.GraphicEq, null, tint = p.accent, modifier = Modifier.size(13.dp)) }
+            if (art != null) Image(art.asImageBitmap(), "Çalan", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(0.8f).clip(RoundedCornerShape(size * 0.2f)))
+            else Icon(if (np.playing) Icons.Filled.GraphicEq else Icons.Filled.MusicNote, "Müzik", tint = if (np.playing) p.text else p.muted, modifier = Modifier.size(size * 0.48f))
         }
     }
 
-    val pageButtons: @Composable () -> Unit = {
-        if (showPages) pages.forEachIndexed { i, pg ->
-            DockIcon(pageIcon(pg.icon), pg.name, selected = pagerState.currentPage == i) { scope.launch { pagerState.animateScrollToPage(i) } }
+    // Bütün sayfalar kesilmeden sığsın: simge boyu yere göre ayarlanır, sığmazsa kaydırılır
+    BoxWithConstraints(if (landscape) Modifier.fillMaxHeight().width(80.dp).background(p.surface) else Modifier.fillMaxWidth().height(78.dp).background(p.surface)) {
+        val count = (if (showPages) pages.size else 0) + 3
+        val room = (if (landscape) maxHeight else maxWidth) - 26.dp
+        val size = (room / count).coerceIn(48.dp, 62.dp)
+        val pageButtons: @Composable () -> Unit = {
+            if (showPages) pages.forEachIndexed { i, pg ->
+                DockIcon(pageIcon(pg.icon), pg.name, size, selected = pagerState.currentPage == i) { scope.launch { pagerState.animateScrollToPage(i) } }
+            }
         }
-    }
-    val fixed: @Composable () -> Unit = {
-        NowPlaying()
-        DockIcon(Icons.Filled.Mic, "Sesli komut", round = true) { actions.voice() }
-        DockIcon(Icons.Filled.Apps, "Uygulamalar") { actions.open(Screen.Apps) }
-    }
-    if (landscape) Column(Modifier.background(p.surface.copy(alpha = 0.97f)).fillMaxHeight().width(84.dp).padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)) { pageButtons() }
-        Box(Modifier.width(48.dp).height(1.dp).background(p.stroke))
-        fixed()
-    }
-    else Row(Modifier.background(p.surface.copy(alpha = 0.97f)).fillMaxWidth().height(84.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { pageButtons() }
-        Box(Modifier.width(1.dp).height(48.dp).background(p.stroke))
-        fixed()
+        val fixed: @Composable () -> Unit = {
+            NowPlaying(size)
+            DockIcon(Icons.Filled.Mic, "Sesli komut", size) { actions.voice() }
+            DockIcon(Icons.Filled.GridView, "Uygulamalar", size) { actions.open(Screen.Apps) }
+        }
+        if (landscape) Column(Modifier.fillMaxSize().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) { pageButtons() }
+            fixed()
+        } else Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) { pageButtons() }
+            fixed()
+        }
     }
 }
 
@@ -398,8 +393,8 @@ private fun EditToolbar(pageName: String, onDone: () -> Unit, onAdd: () -> Unit,
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.padding(horizontal = 8.dp)) {
-            Text("DÜZENLEME", color = p.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-            Text(pageName, color = p.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text("Düzenleme", color = p.muted, fontSize = 14.sp)
+            Text(pageName, color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
         BigButton("Kart ekle", Icons.Filled.Add, height = 48.dp, filled = false, onClick = onAdd)
         BigButton("Sayfa", Icons.Filled.Tune, height = 48.dp, filled = false, onClick = onPage)
@@ -443,7 +438,7 @@ fun DashboardGrid(page: DashPage, cols: Int, rows: Int, editing: Boolean, setEdi
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Filled.AddCircle, null, tint = p.accent, modifier = Modifier.size(36.dp))
-                        Text("Kart ekle", color = p.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("Kart ekle", color = p.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -497,7 +492,7 @@ fun DashboardGrid(page: DashPage, cols: Int, rows: Int, editing: Boolean, setEdi
                     if (editing) {
                         // Düzenleme katmanı: içerikle etkileşimi engeller
                         Box(Modifier.fillMaxSize().blockTouches().clip(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = 0.25f)).border(2.dp, p.accent.copy(alpha = 0.6f), RoundedCornerShape(22.dp)))
-                        Text(item.type.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                        Text(item.type.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
                             modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 8.dp, vertical = 3.dp))
                         EditBadge(Icons.Filled.Close, p.danger, Modifier.align(Alignment.TopStart)) {
                             Store.updatePage(page.id) { pg -> pg.copy(widgets = pg.widgets.filter { it.id != item.id }) }
@@ -540,7 +535,7 @@ private fun WidgetGallery(pageName: String, cols: Int, rows: Int, onDismiss: () 
                 RoundIconButton(Icons.Filled.Close, size = 50.dp) { onDismiss() }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Kart ekle", color = p.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Kart ekle", color = p.text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
                     Text("\"$pageName\" sayfasına", color = p.muted, fontSize = 14.sp)
                 }
             }
@@ -565,17 +560,17 @@ private fun WidgetGallery(pageName: String, cols: Int, rows: Int, onDismiss: () 
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconTile(widgetIcon(t), size = 40.dp)
                                 Spacer(Modifier.width(10.dp))
-                                Text(t.title, color = p.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text(t.title, color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             }
                             Spacer(Modifier.height(6.dp))
-                            Text(t.desc, color = p.muted, fontSize = 12.sp, maxLines = 2, minLines = 2)
+                            Text(t.desc, color = p.muted, fontSize = 13.sp, maxLines = 2, minLines = 2)
                         }
                     }
                 }
             }
             val preview: @Composable (Modifier) -> Unit = { m ->
                 Column(m.clip(RoundedCornerShape(24.dp)).background(p.surface).border(1.dp, p.stroke, RoundedCornerShape(24.dp)).padding(14.dp)) {
-                    Text("ÖNİZLEME", color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Text("Önizleme", color = p.muted, fontSize = 14.sp)
                     Spacer(Modifier.height(8.dp))
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         val cellAspect = if (landscape) 1.15f else 0.95f
@@ -587,14 +582,14 @@ private fun WidgetGallery(pageName: String, cols: Int, rows: Int, onDismiss: () 
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Text(sel.title, color = p.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text("Boyut", color = p.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
+                    Text(sel.title, color = p.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Boyut", color = p.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         sel.sizes.filter { it.first <= cols && it.second <= rows }.forEach { sz ->
                             val on = sz == size
                             Box(Modifier.clip(RoundedCornerShape(12.dp)).background(if (on) p.accent else p.surface2).border(1.dp, if (on) p.accent else p.stroke, RoundedCornerShape(12.dp))
                                 .clickable { size = sz }.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                                Text("${sz.first}×${sz.second}", color = if (on) p.onAccent else p.text, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, fontSize = 16.sp)
+                                Text("${sz.first}×${sz.second}", color = if (on) p.onAccent else p.text, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, fontSize = 16.sp)
                             }
                         }
                     }
@@ -665,6 +660,10 @@ fun widgetIcon(t: WidgetType): ImageVector = when (t) {
     WidgetType.TODAY -> Icons.Filled.Today
     WidgetType.RANGE_GAUGE -> Icons.Filled.LocalGasStation
     WidgetType.GROUP -> Icons.Filled.Groups
+    WidgetType.ROAD -> Icons.Filled.AcUnit
+    WidgetType.RPM -> Icons.Filled.Speed
+    WidgetType.ENGINE_TEMP -> Icons.Filled.DeviceThermostat
+    WidgetType.DASHCAM -> Icons.Filled.Videocam
 }
 
 @Composable
@@ -677,25 +676,21 @@ private fun PageSettingsDialog(page: DashPage, canDelete: Boolean, onDismiss: ()
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(p.bg).border(1.dp, p.stroke, RoundedCornerShape(28.dp))
             .verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Key3D(Modifier.size(64.dp), face = Brush.verticalGradient(listOf(lerpColor(p.accent, Color.White, 0.12f), p.accent)),
-                    side = lerpColor(p.accent, Color.Black, 0.5f), depth = 4.dp, fill = true, onClick = {}) {
-                    Icon(pageIcon(icon), null, tint = p.onAccent, modifier = Modifier.size(30.dp))
+                FlatKey(Modifier.size(56.dp), color = p.surface2, fill = true, onClick = {}) {
+                    Icon(pageIcon(icon), null, tint = p.text, modifier = Modifier.size(28.dp))
                 }
                 Spacer(Modifier.width(14.dp))
                 Column {
-                    Text("Sayfa ayarları", color = p.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Sayfa ayarları", color = p.text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
                     Text("${page.widgets.size} kart", color = p.muted, fontSize = 14.sp)
                 }
             }
             MotoTextField(name, { name = it }, "Sayfa adı")
-            Text("SİMGE", color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+            Text("Simge", color = p.muted, fontSize = 14.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PageIcon.entries.forEach { ic ->
                     val on = ic == icon
-                    Key3D(Modifier.size(58.dp),
-                        face = if (on) Brush.verticalGradient(listOf(lerpColor(p.accent, Color.White, 0.12f), p.accent)) else Brush.verticalGradient(listOf(p.surface2, p.surface)),
-                        side = if (on) lerpColor(p.accent, Color.Black, 0.5f) else lerpColor(p.surface, Color.Black, 0.55f),
-                        border = if (on) Color.Transparent else p.stroke, depth = 4.dp, fill = true, onClick = { icon = ic }) {
+                    FlatKey(Modifier.size(52.dp), color = if (on) p.accent else p.surface2, fill = true, onClick = { icon = ic }) {
                         Icon(pageIcon(ic), ic.label, tint = if (on) p.onAccent else p.text, modifier = Modifier.size(26.dp))
                     }
                 }

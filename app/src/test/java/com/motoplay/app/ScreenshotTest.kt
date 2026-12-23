@@ -273,6 +273,42 @@ class ScreenshotTest {
     @Test fun p10_tema_okyanus() { Store.updateSettings { it.copy(themeId = "ocean") }; root("10_tema_okyanus"); Store.updateSettings { it.copy(themeId = "sport") } }
     @Test fun p11_tema_altin() { Store.updateSettings { it.copy(themeId = "gold") }; root("11_tema_altin"); Store.updateSettings { it.copy(themeId = "sport") } }
 
+    @Test fun n01_garaj() = show("60_garaj") { GarageScreen() }
+    @Test fun n02_obd() {
+        com.motoplay.app.obd.ObdLink.preview(com.motoplay.app.obd.ObdState("Bağlı", true, true, 6240, 92, 86, 41, 33, 14.1f, listOf("P0301")))
+        show("61_obd") { ObdScreen() }
+    }
+    @Test fun n03_kamera() = show("62_yol_kamerasi") { DashcamScreen() }
+    @Test fun n04_cevrimdisi() = show("63_cevrimdisi") { OfflineScreen() }
+    @Test fun n05_karsilastir() = show("64_karsilastir") { CompareScreen(Store.trips.value.first().id) }
+    @Test fun n06_isi() = show("65_isi_haritasi") { HeatmapScreen() }
+    @Test fun n07_kaza_kayitlari() = show("66_kaza_kayitlari") { IncidentsScreen() }
+    @Test fun n08_guncelleme() = show("67_guncelleme") { UpdateScreen() }
+    @Config(qualifiers = "w320dp-h180dp-land-xhdpi")
+    @Test fun n09_kucuk_pencere() = show("68_kucuk_pencere") { com.motoplay.app.ui.widgets.PipContent() }
+    @Test fun n10_yeni_kartlar() {
+        com.motoplay.app.obd.ObdLink.preview(com.motoplay.app.obd.ObdState("Bağlı", true, true, 6240, 92, 86, 41, 33, 14.1f))
+        RideRepo.update { it.copy(risk = com.motoplay.app.ride.RoadRisk.CROSSWIND, crosswindKmh = 46f) }
+        gaugePage("69_yeni_kartlar", Triple(WidgetType.ROAD, 1, 1), Triple(WidgetType.RPM, 1, 1), Triple(WidgetType.ENGINE_TEMP, 1, 1), Triple(WidgetType.DASHCAM, 1, 1),
+            Triple(WidgetType.RPM, 2, 1), Triple(WidgetType.LEAN, 1, 1), Triple(WidgetType.SOS, 1, 1))
+        RideRepo.update { it.copy(risk = com.motoplay.app.ride.RoadRisk.NONE) }
+    }
+    @Config(qualifiers = "w412dp-h892dp-port-xhdpi")
+    @Test fun n11_uygulamalar_dikey() = show("70_uygulamalar_dikey") { AppsScreen() }
+    @Test fun n12_sos() {
+        com.motoplay.app.ride.Sos.preview(com.motoplay.app.ride.SosState(listOf(
+            com.motoplay.app.ride.SosRow(Contact("Ayşe", "1"), com.motoplay.app.ride.SosStatus.SENT), com.motoplay.app.ride.SosRow(Contact("Mehmet", "2"), com.motoplay.app.ride.SosStatus.RETRY))))
+        RideRepo.update { it.copy(crashSent = true) }
+        root("71_acil_durum_sonucu")
+        RideRepo.update { it.copy(crashSent = false) }; com.motoplay.app.ride.Sos.clear()
+    }
+    @Test fun n13_rota_havasi() {
+        val n = System.currentTimeMillis()
+        RideRepo.update { it.copy(routeWx = listOf(com.motoplay.app.ride.RouteWx(12000.0, n + 900_000, 41.1, 29.0, 13f, 2, 20, 0f, 20f), com.motoplay.app.ride.RouteWx(27000.0, n + 1_900_000, 41.2, 29.0, 9f, 61, 80, 1.2f, 35f))) }
+        show("72_rota_havasi") { WeatherScreen() }
+        RideRepo.update { it.copy(routeWx = emptyList()) }
+    }
+
     @Test fun s16_kaza() {
         RideRepo.update { it.copy(crashCountdown = 23) }
         root("25_kaza_uyarisi")

@@ -86,10 +86,10 @@ internal fun SportGauge(speed: Float, max: Int, limit: Int?, modifier: Modifier,
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val ns = (side.value * (if (compact) 0.3f else 0.24f)).sp
-            Text(speed.roundToInt().toString(), color = overColor(speed, limit, p.text), fontSize = ns, fontWeight = FontWeight.Black,
+            Text(speed.roundToInt().toString(), color = overColor(speed, limit, p.text), fontSize = ns, fontWeight = FontWeight.Bold,
                 fontFamily = p.digitFont, lineHeight = ns, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
-            Text(SPEED_UNIT.uppercase(), color = p.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-            if (!compact && maxSpeed > 0) Text("MAKS ${maxSpeed.roundToInt()}", color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(SPEED_UNIT, color = p.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            if (!compact && maxSpeed > 0) Text("Maks. ${maxSpeed.roundToInt()}", color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -322,7 +322,7 @@ internal fun NeonGauge(speed: Float, max: Int, limit: Int?, modifier: Modifier, 
             val ns = (side.value * (if (compact) 0.3f else 0.26f)).sp
             Text(speed.roundToInt().toString(), fontSize = ns, lineHeight = ns, fontFamily = p.digitFont, fontWeight = FontWeight.Bold,
                 style = TextStyle(color = Color.White, shadow = Shadow(c1, blurRadius = 28f)))
-            Text(SPEED_UNIT.uppercase(), style = TextStyle(color = c1, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp, shadow = Shadow(c1, blurRadius = 12f)))
+            Text(SPEED_UNIT, style = TextStyle(color = c1, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp, shadow = Shadow(c1, blurRadius = 12f)))
         }
     }
 }
@@ -402,13 +402,13 @@ internal fun RaceGauge(speed: Float, max: Int, limit: Int?, modifier: Modifier, 
                 }
             }
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(speed.roundToInt().toString(), color = overColor(speed, limit, p.text), fontSize = ns, lineHeight = ns, fontWeight = FontWeight.Black, fontFamily = p.digitFont)
-                Text(" " + SPEED_UNIT.uppercase(), color = p.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
+                Text(speed.roundToInt().toString(), color = overColor(speed, limit, p.text), fontSize = ns, lineHeight = ns, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
+                Text(" " + SPEED_UNIT, color = p.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
             }
             if (!compact) Row(Modifier.fillMaxWidth(0.92f), horizontalArrangement = Arrangement.SpaceBetween) {
                 val s = RideRepo.state.collectAsState().value
-                Text("MAKS ${maxSpeed.roundToInt()}", color = p.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text("YATIŞ ${abs(s.leanDeg).roundToInt()}°", color = p.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Maks. ${maxSpeed.roundToInt()}", color = p.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Yatış ${abs(s.leanDeg).roundToInt()}°", color = p.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text("G ${"%.1f".format(kotlin.math.hypot(s.gLat, s.gLong))}", color = p.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }

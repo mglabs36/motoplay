@@ -28,8 +28,15 @@ Geliştirici: **MGLabs by Mahsun**
 - **Hava durumu:** saatlik ve 7 günlük tahmin, hissedilen sıcaklık, rüzgar/ani rüzgar, nem, UV, sürüş uygunluk puanı
 - **Diğer:** yatayda otomatik yön kilidi, hızlı ayarlar paneli, güneş modu (tam parlaklık), HUD modu, tam yedekleme / geri yükleme, Bluetooth ile otomatik açılma
 
+### v4 ile gelenler
+- **Güvenlik:** gerçek SMS gönderim sonucu ve tekrar deneme, isteğe bağlı otomatik arama, kaza anı kaydı (60 sn), ekran kapalıyken düşme algılama
+- **Yol:** yan rüzgar / buzlanma uyarısı, rota üstü hava, gidiş yönüne göre kamera uyarısı, çevrimdışı Türkiye haritası ve kamera listesi
+- **Kayıt:** kapanma sonrası sürüş kurtarma, geçilen yollar haritası, sürüş karşılaştırma, birden fazla motor
+- **Donanım:** yol kamerası, OBD (ELM327), akıllı saate yansıyan uyarılar, küçük pencere, hızlı ayar düğmesi
+- **Bakım:** arka planda hatırlatma, otomatik yedek, güncelleme denetimi
+
 ## Derleme
-GitHub Actions her push'ta APK derler ve Releases'e ekler; ayrıca örnek verilerle ekran görüntüleri çıkarıp `screenshots` dalına koyar.
+GitHub Actions her push'ta APK derler; `main` dalını ve mesajında `[yayin]` geçen commit'leri Releases'e ekler; ayrıca örnek verilerle ekran görüntüleri çıkarıp `screenshots` dalına koyar.
 Yerelde: `./gradlew assembleRelease` (yazı tipleri ilk derlemede Google Fonts deposundan indirilir).
 
 APK, repodaki herkese açık geliştirme anahtarıyla (`app/signing/debug.keystore`) imzalanır; böylece yeni sürümler

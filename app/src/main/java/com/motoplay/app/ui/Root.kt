@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -64,6 +66,12 @@ fun MotoPlayRoot(voiceText: MutableState<String?>, onVoice: () -> Unit, onOnboar
     val palette = resolvePalette(st, night)
     MotoTheme(palette, st.gaugeStyle) {
         val ctx = LocalContext.current
+        val inPip by com.motoplay.app.PipState.active.collectAsState()
+        // Kayıt başlayınca yol kamerası (yalnız uygulama ekrandayken; arka planda kamera açılamaz)
+        val rec = RideRepo.state.collectAsState().value.recording
+        LaunchedEffect(rec) {
+            if (rec && Store.settings.value.camAuto && !com.motoplay.app.cam.Dashcam.state.value.recording) com.motoplay.app.cam.Dashcam.start(ctx)
+        }
         val scope = rememberCoroutineScope()
         var splash by remember { mutableStateOf(true) }
         LaunchedEffect(Unit) { delay(1400); splash = false }
@@ -103,6 +111,9 @@ fun MotoPlayRoot(voiceText: MutableState<String?>, onVoice: () -> Unit, onOnboar
             when (t) {
                 "nav" -> { stack.clear(); stack.add(Screen.Navigation) }
                 "record" -> { stack.clear(); if (!RideRepo.state.value.recording) RideRepo.send(RideRepo.Command.StartRecording) }
+                "docs" -> { stack.clear(); stack.add(Screen.Docs) }
+                "maint" -> { stack.clear(); stack.add(Screen.Maintenance) }
+                "cam" -> { stack.clear(); stack.add(Screen.Cam) }
                 "group" -> { stack.clear(); stack.add(Screen.Group) }
             }
         }
@@ -115,7 +126,7 @@ fun MotoPlayRoot(voiceText: MutableState<String?>, onVoice: () -> Unit, onOnboar
             val t = voiceText.value ?: return@LaunchedEffect
             voiceText.value = null
             val reply = handleVoice(ctx, t, actions, pages.map { pg -> pg.widgets.map { it.type } })
-            RideRepo.alert("🎤 \"$t\" → $reply")
+            RideRepo.alert("$t: $reply")
             Speaker.say(reply, force = true)
         }
 
@@ -143,7 +154,9 @@ fun MotoPlayRoot(voiceText: MutableState<String?>, onVoice: () -> Unit, onOnboar
                 CallOverlay()
                 TouchLockOverlay()
                 CrashOverlay()
+                SosOverlay()
                 AnimatedVisibility(splash, enter = fadeIn(), exit = fadeOut(tween(500))) { Splash() }
+                if (inPip) com.motoplay.app.ui.widgets.PipContent()
             }
         }
     }
@@ -183,6 +196,14 @@ private fun ScreenFor(s: Screen) {
         Screen.Stats -> StatsScreen()
         Screen.Expenses -> ExpensesScreen()
         Screen.Docs -> DocsScreen()
+        Screen.Incidents -> IncidentsScreen()
+        Screen.Heatmap -> HeatmapScreen()
+        is Screen.Compare -> CompareScreen(s.id)
+        Screen.Garage -> GarageScreen()
+        Screen.Obd -> ObdScreen()
+        Screen.Cam -> DashcamScreen()
+        Screen.Offline -> OfflineScreen()
+        Screen.Update -> UpdateScreen()
     }
 }
 
@@ -197,7 +218,7 @@ private fun Splash() {
     BoxWithConstraints(Modifier.fillMaxSize().blockTouches().background(Color.Black), contentAlignment = Alignment.Center) {
         val side = minOf(maxWidth, maxHeight) * 0.82f
         Image(painterResource(R.drawable.motoplay_logo), "MotoPlay", modifier = Modifier.size(side).graphicsLayer { scaleX = sc.value; scaleY = sc.value })
-        Text("MGLabs by Mahsun", color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp,
+        Text("MGLabs by Mahsun", color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 44.dp))
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp).width(160.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.12f))) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(prog.value).background(Color(0xFFFF2B2B)))
@@ -217,9 +238,9 @@ private fun AlertBanner(modifier: Modifier) {
         val a = alert ?: return@AnimatedVisibility
         val col = when (a.kind) { AlertKind.INFO -> p.accent; AlertKind.WARN -> p.warn; AlertKind.DANGER -> p.danger }
         Row(
-            Modifier.padding(horizontal = 16.dp).widthIn(max = 640.dp).clip(RoundedCornerShape(22.dp))
-                .background(if (a.kind == AlertKind.DANGER) p.danger else p.surface2.copy(alpha = 0.97f))
-                .border(1.dp, col.copy(alpha = 0.6f), RoundedCornerShape(22.dp))
+            Modifier.padding(horizontal = 16.dp).widthIn(max = 640.dp).clip(RoundedCornerShape(16.dp))
+                .background(if (a.kind == AlertKind.DANGER) p.danger else p.surface2)
+                .border(1.dp, if (a.kind == AlertKind.INFO) p.stroke else col.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
                 .clickable { RideRepo.clearAlert() }
                 .padding(start = 10.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -229,7 +250,7 @@ private fun AlertBanner(modifier: Modifier) {
                     tint = if (a.kind == AlertKind.DANGER) Color.White else col, modifier = Modifier.size(24.dp))
             }
             Spacer(Modifier.width(12.dp))
-            Text(a.text, color = if (a.kind == AlertKind.DANGER) Color.White else p.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(a.text, color = if (a.kind == AlertKind.DANGER) Color.White else p.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -252,7 +273,7 @@ private fun RotationHint(modifier: Modifier) {
         ) {
             Icon(Icons.Filled.ScreenLockRotation, null, tint = p.accent, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(10.dp))
-            Text(if (h.second) "Yatayda kilitle" else "Dikeyde kilitle", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(if (h.second) "Yatayda kilitle" else "Dikeyde kilitle", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -275,8 +296,8 @@ private fun NotifBanner(modifier: Modifier) {
                 if (ic != null) Image(ic.asImageBitmap(), null, Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(item.appName.uppercase(), color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                    Text(item.title, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(item.appName, color = p.muted, fontSize = 14.sp)
+                    Text(item.title, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text(item.text, color = p.text.copy(alpha = 0.85f), fontSize = 14.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
                 Box(Modifier.size(36.dp).clip(CircleShape).clickable { com.motoplay.app.media.NotifHub.dismissBanner() }, contentAlignment = Alignment.Center) {
@@ -304,10 +325,10 @@ private fun CallOverlay() {
         Box(Modifier.fillMaxSize().blockTouches().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
             Column(Modifier.padding(24.dp).clip(RoundedCornerShape(32.dp)).background(p.surface).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(96.dp).clip(CircleShape).background(p.accent), contentAlignment = Alignment.Center) {
-                    Text((c.name ?: c.number ?: "?").take(1).uppercase(), color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Black)
+                    Text((c.name ?: c.number ?: "?").take(1).uppercase(), color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.height(12.dp))
-                Text(c.name ?: c.number ?: "Bilinmeyen numara", color = p.text, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text(c.name ?: c.number ?: "Bilinmeyen numara", color = p.text, fontSize = 30.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                 if (c.name != null && c.number != null) Text(c.number, color = p.muted, fontSize = 18.sp)
                 Text("Gelen arama", color = p.muted, fontSize = 16.sp)
                 Spacer(Modifier.height(24.dp))
@@ -322,6 +343,27 @@ private fun CallOverlay() {
     }
 }
 
+/** Kaza sonrası mesajların gerçekten gidip gitmediğini gösterir. */
+@Composable
+private fun SosOverlay() {
+    val ride by RideRepo.state.collectAsState()
+    val ctx = LocalContext.current
+    val p = LocalPalette.current
+    if (!ride.crashSent || ride.crashCountdown != null) return
+    Column(Modifier.fillMaxSize().blockTouches().background(p.bg.copy(alpha = 0.97f)).verticalScroll(rememberScrollState()).padding(28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Acil mesaj", color = p.text, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
+            SosStatusList()
+            BigButton("112'yi ara", Icons.Filled.Call, Modifier.fillMaxWidth(), color = p.danger, height = 72.dp) {
+                runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:112"))) }
+            }
+            BigButton("Tekrar gönder", Icons.Filled.Refresh, Modifier.fillMaxWidth(), filled = false) { com.motoplay.app.ride.Sos.send(ctx) }
+            BigButton("Kapat", Icons.Filled.Close, Modifier.fillMaxWidth(), filled = false) { RideRepo.update { it.copy(crashSent = false) } }
+        }
+    }
+}
+
 @Composable
 private fun CrashOverlay() {
     val ride by RideRepo.state.collectAsState()
@@ -330,24 +372,24 @@ private fun CrashOverlay() {
     AnimatedVisibility(cd != null, enter = fadeIn(), exit = fadeOut()) {
         val n = cd ?: 0
         Column(
-            Modifier.fillMaxSize().blockTouches().background(Color(0xFFB71C1C)).padding(24.dp),
+            Modifier.fillMaxSize().blockTouches().background(Color(0xFFA81818)).padding(20.dp),
             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(Icons.Filled.Warning, null, tint = Color.White, modifier = Modifier.size(72.dp))
-            Text("DÜŞME ALGILANDI", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black)
-            Text("$n", color = Color.White, fontSize = 140.sp, fontWeight = FontWeight.Black)
+            Icon(Icons.Filled.Warning, null, tint = Color.White, modifier = Modifier.size(48.dp))
+            Text("Düşme algılandı", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
+            Text("$n", color = Color.White, fontSize = 104.sp, lineHeight = 108.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 if (st.emergencyContacts.isEmpty()) "Acil kişi eklenmemiş! Mesaj gönderilemeyecek."
                 else "Süre dolunca ${st.emergencyContacts.joinToString { it.name }} kişisine konumunla SMS gidecek.",
                 color = Color.White, fontSize = 18.sp, textAlign = TextAlign.Center
             )
-            Spacer(Modifier.height(28.dp))
-            BigButton("İYİYİM • İPTAL", Icons.Filled.Check, Modifier.fillMaxWidth(0.9f), color = Color.White, height = 110.dp) {
+            Spacer(Modifier.height(16.dp))
+            BigButton("İyiyim, iptal et", Icons.Filled.Check, Modifier.fillMaxWidth(0.9f), color = Color.White, height = 84.dp) {
                 RideRepo.send(RideRepo.Command.CancelCrash)
                 RideRepo.update { it.copy(crashCountdown = null) }
             }
-            Spacer(Modifier.height(16.dp))
-            BigButton("Hemen gönder", Icons.Filled.Send, Modifier.fillMaxWidth(0.6f), color = Color.White, filled = false, height = 64.dp) {
+            Spacer(Modifier.height(12.dp))
+            BigButton("Hemen gönder", Icons.Filled.Send, Modifier.fillMaxWidth(0.6f), color = Color(0xFF7A1010), height = 56.dp) {
                 RideRepo.update { it.copy(crashCountdown = 1) }
             }
         }

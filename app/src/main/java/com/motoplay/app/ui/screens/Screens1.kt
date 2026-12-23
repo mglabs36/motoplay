@@ -75,54 +75,70 @@ fun AppsScreen() {
     val a = LocalActions.current
     val ctx = LocalContext.current
     val p = LocalPalette.current
-    data class Tile(val title: String, val icon: ImageVector, val color: Color? = null, val act: () -> Unit)
-    val tiles = listOf(
-        Tile("Navigasyon", Icons.Filled.Navigation, Color(0xFF2F80ED)) { a.open(Screen.Navigation) },
-        Tile("Yakındakiler", Icons.Filled.LocalGasStation, Color(0xFF00B894)) { a.open(Screen.Nearby()) },
-        Tile("Müzik", Icons.Filled.MusicNote, Color(0xFFFF2D55)) { a.open(Screen.Music) },
-        Tile("Bildirimler", Icons.Filled.Notifications, Color(0xFFFF9500)) { a.open(Screen.Notifications) },
-        Tile("Hava durumu", Icons.Filled.WbSunny, Color(0xFF0A84FF)) { a.open(Screen.Weather) },
-        Tile("Grup sürüşü", Icons.Filled.Groups, Color(0xFF1E88E5)) { a.open(Screen.Group) },
-        Tile("Sürüşlerim", Icons.Filled.Timeline, Color(0xFF5856D6)) { a.open(Screen.Trips) },
-        Tile("İstatistik", Icons.Filled.EmojiEvents, Color(0xFFFFA000)) { a.open(Screen.Stats) },
-        Tile("Performans", Icons.Filled.Speed, Color(0xFFFF6A00)) { a.open(Screen.Performance) },
-        Tile("HUD modu", Icons.Filled.Flip, Color(0xFF00C7BE)) { a.open(Screen.Hud) },
-        Tile("Park yerim", Icons.Filled.LocalParking, Color(0xFF007AFF)) {
-            val st = Store.settings.value
-            st.parked?.let { Nav.navigate(ctx, it.lat, it.lon, walking = true) } ?: RideRepo.send(RideRepo.Command.SaveParking)
-        },
-        Tile("Konum paylaş", Icons.Filled.Share, Color(0xFF34C759)) {
-            val s = RideRepo.state.value
-            if (s.lat.isNaN()) ctx.toast("Konum henüz alınamadı") else Nav.share(ctx, "Konumum: " + Geo.mapsLink(s.lat, s.lon))
-        },
-        Tile("Yakıt", Icons.Filled.LocalGasStation, Color(0xFFFFB300)) { a.open(Screen.Fuel) },
-        Tile("Bakım", Icons.Filled.Build, Color(0xFF8E8E93)) { a.open(Screen.Maintenance) },
-        Tile("Masraflar", Icons.Filled.Receipt, Color(0xFF43A047)) { a.open(Screen.Expenses) },
-        Tile("Belgeler", Icons.Filled.Description, Color(0xFF6D4C41)) { a.open(Screen.Docs) },
-        Tile("Motorum", Icons.Filled.TwoWheeler, Color(0xFFAF52DE)) { a.open(Screen.Bike) },
-        Tile("Acil durum", Icons.Filled.Warning, Color(0xFFFF3B30)) { a.open(Screen.Emergency) },
-        Tile("Kişiler", Icons.Filled.Contacts, Color(0xFF30B0C7)) { a.open(Screen.Contacts) },
-        Tile("Temalar", Icons.Filled.Palette, Color(0xFFFF2BD6)) { a.open(Screen.Themes) },
-        Tile("Düzen", Icons.Filled.Dashboard, Color(0xFF5AC8FA)) { a.open(Screen.Layout) },
-        Tile("Düzenle", Icons.Filled.Edit, Color(0xFF64D2FF)) { a.back(); a.enterEdit() },
-        Tile("Hızlı ayarlar", Icons.Filled.Tune, Color(0xFFFF9F0A)) { a.open(Screen.Quick) },
-        Tile("Yedekleme", Icons.Filled.Backup, Color(0xFF32D74B)) { a.open(Screen.Backup) },
-        Tile("Ayarlar", Icons.Filled.Settings, Color(0xFF636366)) { a.open(Screen.Settings) },
-        Tile("Hakkında", Icons.Filled.Info, Color(0xFF8E8E93)) { a.open(Screen.About) },
+    data class Tile(val title: String, val icon: ImageVector, val act: () -> Unit)
+    val groups = listOf(
+        "Yol" to listOf(
+            Tile("Navigasyon", Icons.Filled.Navigation) { a.open(Screen.Navigation) },
+            Tile("Yakındakiler", Icons.Filled.LocalGasStation) { a.open(Screen.Nearby()) },
+            Tile("Hava durumu", Icons.Filled.WbSunny) { a.open(Screen.Weather) },
+            Tile("Grup sürüşü", Icons.Filled.Groups) { a.open(Screen.Group) },
+            Tile("Park yerim", Icons.Filled.LocalParking) {
+                val st = Store.settings.value
+                st.parked?.let { Nav.navigate(ctx, it.lat, it.lon, walking = true) } ?: RideRepo.send(RideRepo.Command.SaveParking)
+            },
+            Tile("Konum paylaş", Icons.Filled.Share) {
+                val s = RideRepo.state.value
+                if (s.lat.isNaN()) ctx.toast("Konum henüz alınamadı") else Nav.share(ctx, "Konumum: " + Geo.mapsLink(s.lat, s.lon))
+            },
+        ),
+        "Sürüş" to listOf(
+            Tile("Sürüşlerim", Icons.Filled.Timeline) { a.open(Screen.Trips) },
+            Tile("Geçtiğin yollar", Icons.Filled.Map) { a.open(Screen.Heatmap) },
+            Tile("İstatistik", Icons.Filled.EmojiEvents) { a.open(Screen.Stats) },
+            Tile("Performans", Icons.Filled.Speed) { a.open(Screen.Performance) },
+            Tile("Yol kamerası", Icons.Filled.Videocam) { a.open(Screen.Cam) },
+            Tile("HUD modu", Icons.Filled.Flip) { a.open(Screen.Hud) },
+        ),
+        "Motor" to listOf(
+            Tile("Motorum", Icons.Filled.TwoWheeler) { a.open(Screen.Bike) },
+            Tile("Garaj", Icons.Filled.Garage) { a.open(Screen.Garage) },
+            Tile("Yakıt", Icons.Filled.LocalGasStation) { a.open(Screen.Fuel) },
+            Tile("Bakım", Icons.Filled.Build) { a.open(Screen.Maintenance) },
+            Tile("Motor verisi", Icons.Filled.Bluetooth) { a.open(Screen.Obd) },
+            Tile("Masraflar", Icons.Filled.Receipt) { a.open(Screen.Expenses) },
+            Tile("Belgeler", Icons.Filled.Description) { a.open(Screen.Docs) },
+        ),
+        "İletişim ve güvenlik" to listOf(
+            Tile("Müzik", Icons.Filled.MusicNote) { a.open(Screen.Music) },
+            Tile("Bildirimler", Icons.Filled.Notifications) { a.open(Screen.Notifications) },
+            Tile("Kişiler", Icons.Filled.Contacts) { a.open(Screen.Contacts) },
+            Tile("Acil durum", Icons.Filled.Warning) { a.open(Screen.Emergency) },
+            Tile("Kaza kayıtları", Icons.Filled.VerifiedUser) { a.open(Screen.Incidents) },
+        ),
+        "Uygulama" to listOf(
+            Tile("Paneli düzenle", Icons.Filled.Edit) { a.back(); a.enterEdit() },
+            Tile("Düzenler", Icons.Filled.Dashboard) { a.open(Screen.Layout) },
+            Tile("Temalar", Icons.Filled.Palette) { a.open(Screen.Themes) },
+            Tile("Çevrimdışı", Icons.Filled.DownloadForOffline) { a.open(Screen.Offline) },
+            Tile("Yedekleme", Icons.Filled.Backup) { a.open(Screen.Backup) },
+            Tile("Hızlı ayarlar", Icons.Filled.Tune) { a.open(Screen.Quick) },
+            Tile("Ayarlar", Icons.Filled.Settings) { a.open(Screen.Settings) },
+            Tile("Hakkında", Icons.Filled.Info) { a.open(Screen.About) },
+        ),
     )
     ScreenScaffold("Uygulamalar", onBack = a.back, scroll = false, maxWidth = 1200.dp) {
-        LazyVerticalGrid(GridCells.Adaptive(118.dp), verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
-            items(tiles) { t ->
-                Column(Modifier.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    val c = t.color ?: p.accent
-                    Key3D(Modifier.size(80.dp), shape = RoundedCornerShape(22.dp),
-                        face = Brush.verticalGradient(listOf(lerpColor(c, Color.White, 0.15f), lerpColor(c, Color.Black, 0.12f))),
-                        side = lerpColor(c, Color.Black, 0.55f), depth = 5.dp, fill = true, onClick = t.act) {
-                        Icon(t.icon, null, tint = Color.White, modifier = Modifier.size(40.dp))
+        LazyVerticalGrid(GridCells.Adaptive(168.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(bottom = 24.dp)) {
+            groups.forEach { (name, tiles) ->
+                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { SectionTitle(name) }
+                items(tiles) { t ->
+                    FlatKey(Modifier.fillMaxWidth().height(68.dp), color = p.surface, border = p.stroke, fill = true, onClick = t.act) {
+                        Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(t.icon, null, tint = if (t.title == "Acil durum") p.danger else p.text, modifier = Modifier.size(26.dp))
+                            Spacer(Modifier.width(14.dp))
+                            Text(t.title, color = p.text, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2)
+                        }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Text(t.title, color = p.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1)
                 }
             }
         }
@@ -146,13 +162,15 @@ fun TripsScreen() {
     ScreenScaffold("Sürüşlerim", onBack = a.back, actions = {
         RoundIconButton(Icons.Filled.FileOpen, size = 52.dp, desc = "GPX içe aktar") { gpxPick.launch(arrayOf("*/*")) }
         Spacer(Modifier.width(8.dp))
+        RoundIconButton(Icons.Filled.Map, size = 52.dp, desc = "Geçtiğin yollar") { a.open(Screen.Heatmap) }
+        Spacer(Modifier.width(8.dp))
         RoundIconButton(Icons.Filled.EmojiEvents, size = 52.dp, desc = "İstatistik") { a.open(Screen.Stats) }
     }) {
         val week = Calc.period(trips, 7); val month = Calc.period(trips, 30)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatTile("Bu hafta", "%.0f".format(week.km), Modifier.weight(1f), "km")
             StatTile("Son 30 gün", "%.0f".format(month.km), Modifier.weight(1f), "km")
-            StatTile("Toplam", "%.0f".format(st.totalTrackedM / 1000), Modifier.weight(1f), "km")
+            StatTile("Toplam", "%.0f".format(trips.filter { !it.imported }.sumOf { it.distanceM } / 1000), Modifier.weight(1f), "km")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatTile("Sürüş sayısı", trips.size.toString(), Modifier.weight(1f))
@@ -167,7 +185,7 @@ fun TripsScreen() {
         SectionTitle("TÜM SÜRÜŞLER")
         if (trips.isEmpty()) EmptyHint("Henüz sürüş yok. 12 km/sa üstüne çıkınca kayıt otomatik başlar.")
         trips.forEach { t ->
-            SettingRow(if (t.title.isNotBlank()) "→ ${t.title}" else Fmt.date(t.start), (if (t.title.isNotBlank()) Fmt.date(t.start) + " • " else "") + "%.1f km • %s • maks %d km/sa".format(t.distanceM / 1000, Fmt.duration(t.movingMs), t.maxSpeed.roundToInt()),
+            SettingRow(if (t.title.isNotBlank()) t.title else Fmt.date(t.start), (if (t.title.isNotBlank()) Fmt.date(t.start) + ", " else "") + "%.1f km, %s, en çok %d km/sa".format(t.distanceM / 1000, Fmt.duration(t.movingMs), t.maxSpeed.roundToInt()),
                 Icons.Filled.Route, onClick = { a.open(Screen.TripDetail(t.id)) }) {
                 Icon(Icons.Filled.ChevronRight, null, tint = p.muted)
             }
@@ -194,9 +212,9 @@ private fun WeeklyChart(trips: List<TripSummary>) {
         Row(Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
             km.forEachIndexed { i, v ->
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (v > 0) Text("%.0f".format(v), color = p.text, fontSize = 11.sp)
+                    if (v > 0) Text("%.0f".format(v), color = p.text, fontSize = 13.sp)
                     Box(Modifier.fillMaxWidth().fillMaxHeight((v / max).toFloat().coerceIn(0.02f, 0.8f)).clip(RoundedCornerShape(6.dp)).background(if (v > 0) p.accent else p.track))
-                    Text(labels[i], color = p.muted, fontSize = 11.sp)
+                    Text(labels[i], color = p.muted, fontSize = 13.sp)
                 }
             }
         }
@@ -212,7 +230,7 @@ fun TripDetailScreen(id: String) {
     var confirmDelete by remember { mutableStateOf(false) }
     if (trip == null) { ScreenScaffold("Sürüş", onBack = a.back) { EmptyHint("Sürüş bulunamadı") }; return }
     val sm = trip.summary
-    ScreenScaffold(if (sm.title.isNotBlank()) "→ ${sm.title}" else Fmt.date(sm.start), onBack = a.back, subtitle = if (sm.title.isNotBlank()) Fmt.date(sm.start) else null, actions = {
+    ScreenScaffold(if (sm.title.isNotBlank()) sm.title else Fmt.date(sm.start), onBack = a.back, subtitle = if (sm.title.isNotBlank()) Fmt.date(sm.start) else null, actions = {
         RoundIconButton(Icons.Filled.Image, size = 52.dp, desc = "Paylaşım kartı") { com.motoplay.app.util.TripTools.shareCard(ctx, trip, p.accent.toArgb()) }
         Spacer(Modifier.width(8.dp))
         RoundIconButton(Icons.Filled.Share, size = 52.dp, desc = "GPX") { shareGpx(ctx, trip) }
@@ -244,8 +262,8 @@ fun TripDetailScreen(id: String) {
                 if (replay || rIdx > 0) {
                     val pt = trip.points[rIdx]
                     Column(Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 12.dp, vertical = 8.dp)) {
-                        Text("${pt.speed.roundToInt()} km/sa", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                        Text("Yatış ${kotlin.math.abs(pt.lean).roundToInt()}° • ${if (pt.t > 0) Fmt.time(pt.t) else ""}", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                        Text("${pt.speed.roundToInt()} km/sa", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+                        Text("Yatış ${kotlin.math.abs(pt.lean).roundToInt()}° • ${if (pt.t > 0) Fmt.time(pt.t) else ""}", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
                     }
                 }
             }
@@ -254,9 +272,8 @@ fun TripDetailScreen(id: String) {
                     if (!replay && rIdx >= trip.points.size - 1) rIdx = 0
                     replay = !replay
                 }
-                Slider(value = rIdx.toFloat(), onValueChange = { rIdx = it.toInt(); replay = false }, valueRange = 0f..(trip.points.size - 1).toFloat(),
-                    modifier = Modifier.weight(1f), colors = SliderDefaults.colors(thumbColor = p.accent, activeTrackColor = p.accent))
-                Text("${rSpeed}x", color = p.text, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(p.surface2)
+                MotoSlider(rIdx.toFloat(), { rIdx = it.toInt(); replay = false }, Modifier.weight(1f), 0f..(trip.points.size - 1).toFloat())
+                Text("${rSpeed}x", color = p.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(p.surface2)
                     .clickable { rSpeed = when (rSpeed) { 1 -> 2; 2 -> 4; 4 -> 8; else -> 1 } }.padding(horizontal = 12.dp, vertical = 8.dp))
             }
             BigButton("Bu rotayı sür", Icons.Filled.Navigation, Modifier.fillMaxWidth(), color = Color(0xFF1E8E3E), height = 56.dp) {
@@ -265,6 +282,7 @@ fun TripDetailScreen(id: String) {
                     com.motoplay.app.util.TripTools.viaPoints(trip.points)))
                 a.open(Screen.Drive)
             }
+            if (!sm.imported) BigButton("Başka bir sürüşle karşılaştır", Icons.Filled.CompareArrows, Modifier.fillMaxWidth(), filled = false, height = 56.dp) { a.open(Screen.Compare(id)) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatTile("Mesafe", "%.1f".format(sm.distanceM / 1000), Modifier.weight(1f), "km")
@@ -282,7 +300,7 @@ fun TripDetailScreen(id: String) {
             StatTile("0-100", if (sm.best0100Ms > 0) Fmt.seconds(sm.best0100Ms) else "--", Modifier.weight(1f))
         }
         if (trip.points.size > 2) {
-            LineChart("Hız (km/sa)", trip.points.map { it.speed }, p.accent)
+            LineChart("Hız (km/sa)", trip.points.map { it.speed }, p.text)
             LineChart("Yatış açısı (°)", trip.points.map { it.lean }, p.accent2, symmetric = true)
         }
     }
@@ -309,7 +327,7 @@ fun LineChart(title: String, values: List<Float>, color: Color, symmetric: Boole
                 val x = i * size.width / (values.size - 1)
                 if (i == 0) path.moveTo(x, y(v)) else path.lineTo(x, y(v))
             }
-            drawPath(path, color, style = Stroke(4f))
+            drawPath(path, color, style = Stroke(2.dp.toPx()))
         }
     }
 }
@@ -360,7 +378,7 @@ fun PerformanceScreen() {
         if (s.laps.isNotEmpty()) SettingsGroup("Turlar") {
             s.laps.forEachIndexed { i, l ->
                 SettingRow("Tur ${i + 1}", null, Icons.Filled.Flag, iconColor = if (l == s.bestLap) p.good else null) {
-                    Text("%d:%05.2f".format(l / 60000, (l % 60000) / 1000.0), color = if (l == s.bestLap) p.good else p.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
+                    Text("%d:%05.2f".format(l / 60000, (l % 60000) / 1000.0), color = if (l == s.bestLap) p.good else p.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
                 }
             }
         }
@@ -372,15 +390,15 @@ fun PerformanceScreen() {
                 ZeroState.RUNNING -> Fmt.seconds((now - s.zeroStart).coerceAtLeast(0))
                 ZeroState.DONE -> Fmt.seconds(s.zeroResultMs)
             }
-            Text(text, color = p.text, fontSize = 52.sp, fontWeight = FontWeight.Black, fontFamily = p.digitFont, textAlign = TextAlign.Center)
+            Text(text, color = p.text, fontSize = 52.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, textAlign = TextAlign.Center)
             Text("${s.speedKmh.roundToInt()} km/sa", color = p.muted, fontSize = 18.sp)
-            if (s.zeroBestMs > 0) Text("Oturum rekoru: ${Fmt.seconds(s.zeroBestMs)}", color = p.accent, fontWeight = FontWeight.Bold)
+            if (s.zeroBestMs > 0) Text("Oturum rekoru: ${Fmt.seconds(s.zeroBestMs)}", color = p.accent, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(12.dp))
             if (s.zeroState == ZeroState.ARMED || s.zeroState == ZeroState.RUNNING)
                 BigButton("İptal", Icons.Filled.Close, Modifier.fillMaxWidth(), color = p.danger) { RideRepo.send(RideRepo.Command.CancelZeroTo100) }
             else BigButton("Ölçümü başlat", Icons.Filled.Timer, Modifier.fillMaxWidth()) { RideRepo.send(RideRepo.Command.ArmZeroTo100) }
         }
-        Text("Ölçüm GPS ile yapılır; sonuç yaklaşık değerdir. Sadece güvenli, kapalı alanlarda dene.", color = p.muted, fontSize = 12.sp)
+        Text("Ölçüm GPS ile yapılır; sonuç yaklaşık değerdir. Sadece güvenli, kapalı alanlarda dene.", color = p.muted, fontSize = 13.sp)
     }
 }
 
@@ -405,15 +423,15 @@ fun HudScreen() {
         ) {
             BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(s.speedKmh.roundToInt().toString(), color = if (s.overLimit) Color(0xFFFF3030) else p.accent,
-                    fontSize = (minOf(maxWidth.value * 0.45f, 300f)).sp, fontWeight = FontWeight.Black, fontFamily = p.digitFont)
+                    fontSize = (minOf(maxWidth.value * 0.45f, 300f)).sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("km/sa", color = Color.White, fontSize = 28.sp)
-                s.speedLimit?.let { Spacer(Modifier.width(24.dp)); Text("SINIR $it", color = Color(0xFFFF3030), fontSize = 28.sp, fontWeight = FontWeight.Bold) }
-                s.cameraDistanceM?.let { Spacer(Modifier.width(24.dp)); Text("KAMERA ${it.roundToInt()} m", color = Color(0xFFFFC400), fontSize = 28.sp, fontWeight = FontWeight.Bold) }
+                s.speedLimit?.let { Spacer(Modifier.width(24.dp)); Text("SINIR $it", color = Color(0xFFFF3030), fontSize = 28.sp, fontWeight = FontWeight.SemiBold) }
+                s.cameraDistanceM?.let { Spacer(Modifier.width(24.dp)); Text("KAMERA ${it.roundToInt()} m", color = Color(0xFFFFC400), fontSize = 28.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
-        Text("Çift dokun: çık • Uzun bas: ${if (mirror) "aynalamayı kapat" else "cama yansıt (aynala)"}", color = Color.DarkGray, fontSize = 12.sp,
+        Text("Çift dokun: çık • Uzun bas: ${if (mirror) "aynalamayı kapat" else "cama yansıt (aynala)"}", color = Color.DarkGray, fontSize = 13.sp,
             modifier = Modifier.align(Alignment.BottomCenter).padding(10.dp))
     }
 }

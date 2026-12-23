@@ -121,6 +121,10 @@ fun WidgetContent(type: WidgetType, w: Int, h: Int, editing: Boolean, modifier: 
         WidgetType.TODAY -> TodayCard(w, modifier)
         WidgetType.RANGE_GAUGE -> RangeGaugeCard(small, modifier)
         WidgetType.GROUP -> GroupCard(w, h, modifier)
+        WidgetType.ROAD -> RoadCard(modifier)
+        WidgetType.RPM -> RpmCard(small, modifier)
+        WidgetType.ENGINE_TEMP -> EngineTempCard(modifier)
+        WidgetType.DASHCAM -> DashcamCard(modifier)
     }
 }
 
@@ -133,21 +137,18 @@ private fun ticker(periodMs: Long = 1000): Long {
     return t
 }
 
-/** Kart içi standart düzen: üstte etiket, ortada değer. */
+/** Kart içi standart düzen: üstte etiket, altta sola hizalı büyük değer ve açıklama. */
 @Composable
-private fun Metric(label: String, icon: ImageVector?, value: String, unit: String?, color: Color? = null, sub: String? = null, size: TextUnit = 44.sp) {
+internal fun Metric(label: String, icon: ImageVector?, value: String, unit: String?, color: Color? = null, sub: String? = null, size: TextUnit = 44.sp) {
     val p = LocalPalette.current
     Column(Modifier.fillMaxSize()) {
         CardLabel(label, icon)
-        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(value, color = color ?: p.text, fontSize = size, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, lineHeight = size, maxLines = 1)
-                    if (unit != null) Text(" " + unit.uppercase(), color = p.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
-                }
-                if (sub != null) Text(sub, color = p.muted, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 2)
-            }
+        Spacer(Modifier.weight(1f))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value, color = color ?: p.text, fontSize = size, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, lineHeight = size, maxLines = 1, softWrap = false)
+            if (unit != null) Text(unit, color = p.muted, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 5.dp, bottom = size.value.dp * 0.12f), maxLines = 1)
         }
+        if (sub != null) Text(sub, color = p.muted, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -162,9 +163,9 @@ internal fun SpeedCard(small: Boolean, modifier: Modifier, forced: com.motoplay.
             Modifier.fillMaxSize().padding(top = if (!small && !style.round) 50.dp else 0.dp),
             compact = small, maxSpeed = if (s.recording) s.maxSpeed else 0f)
         if (!small) {
-            Pill(if (s.hasFix) "GPS" else "GPS ARANIYOR", if (s.hasFix) p.good else p.warn, Modifier.align(Alignment.TopStart), Icons.Filled.GpsFixed)
+            if (!s.hasFix) Pill("GPS aranıyor", p.warn, Modifier.align(Alignment.TopStart), Icons.Filled.GpsNotFixed)
             s.speedLimit?.let { LimitSign(it, Modifier.align(Alignment.TopEnd).size(50.dp)) }
-            if (s.cameraDistanceM != null) Pill("KAMERA ${s.cameraDistanceM.roundToInt()} m", p.danger, Modifier.align(Alignment.BottomStart), Icons.Filled.CameraAlt, filled = true)
+            if (s.cameraDistanceM != null) Pill("Kamera ${s.cameraDistanceM.roundToInt()} m", p.danger, Modifier.align(Alignment.BottomStart), Icons.Filled.CameraAlt, filled = true)
         }
     }
 }
@@ -177,7 +178,7 @@ fun LimitSign(limit: Int?, modifier: Modifier) {
             drawCircle(Color.White)
             drawCircle(Color(0xFFD50000), style = Stroke(size.minDimension * 0.13f), radius = size.minDimension / 2 * 0.9f)
         }
-        Text(limit?.toString() ?: "--", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = (maxWidth.value * 0.42f).sp, fontFamily = p.digitFont)
+        Text(limit?.toString() ?: "--", color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = (maxWidth.value * 0.42f).sp, fontFamily = p.digitFont)
     }
 }
 
@@ -188,17 +189,26 @@ private fun LeanCard(small: Boolean, modifier: Modifier) {
     MotoCard(modifier) {
         if (small) {
             Metric("Yatış", Icons.Filled.SportsMotorsports, "${abs(s.leanDeg).roundToInt()}°", null,
-                color = if (abs(s.leanDeg) > 45) p.danger else null, sub = if (s.leanDeg < -1) "SOL" else if (s.leanDeg > 1) "SAĞ" else "DİK")
+                color = if (abs(s.leanDeg) > 45) p.danger else null, sub = if (s.leanDeg < -1) "Sola" else if (s.leanDeg > 1) "Sağa" else "Dik")
         } else {
-            LeanGauge(s.leanDeg, s.sessionMaxLeft, s.sessionMaxRight, Modifier.fillMaxSize().padding(top = 8.dp))
+            LeanGauge(s.leanDeg, s.sessionMaxLeft, s.sessionMaxRight, Modifier.fillMaxSize().padding(top = 26.dp, bottom = 4.dp))
             CardLabel("Yatış açısı", Icons.Filled.SportsMotorsports, Modifier.align(Alignment.TopStart))
-            Row(Modifier.align(Alignment.BottomCenter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill("MAKS SOL ${s.sessionMaxLeft.roundToInt()}°", p.accent2)
-                Pill("MAKS SAĞ ${s.sessionMaxRight.roundToInt()}°", p.accent2)
+            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                LeanMax("En çok sol", s.sessionMaxLeft, Alignment.Start)
+                LeanMax("En çok sağ", s.sessionMaxRight, Alignment.End)
             }
             Box(Modifier.align(Alignment.TopEnd).size(40.dp).clip(CircleShape).background(p.surface2).pressable { RideRepo.send(RideRepo.Command.CalibrateLean) },
                 contentAlignment = Alignment.Center) { Icon(Icons.Filled.CenterFocusStrong, "Kalibre et", tint = p.muted, modifier = Modifier.size(22.dp)) }
         }
+    }
+}
+
+@Composable
+private fun LeanMax(label: String, v: Float, align: Alignment.Horizontal) {
+    val p = LocalPalette.current
+    Column(horizontalAlignment = align) {
+        Text("${v.roundToInt()}°", color = p.text, fontSize = 24.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
+        Text(label, color = p.muted, fontSize = 13.sp)
     }
 }
 
@@ -234,6 +244,9 @@ private fun EqualizerBars(playing: Boolean, color: Color, modifier: Modifier) {
 }
 
 @Composable
+private fun p0() = LocalPalette.current.muted
+
+@Composable
 fun AppChip(pkg: String?, name: String, color: Color) {
     val ctx = LocalContext.current
     val icon = remember(pkg) { pkg?.let { com.motoplay.app.media.NotifHub.icon(ctx, it) } }
@@ -241,7 +254,7 @@ fun AppChip(pkg: String?, name: String, color: Color) {
         if (icon != null) Image(icon.asImageBitmap(), null, Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)))
         else Icon(Icons.Filled.MusicNote, null, tint = color, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(6.dp))
-        Text(name.uppercase(), color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(name, color = p0(), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -261,34 +274,28 @@ private fun MusicCard(w: Int, h: Int, modifier: Modifier) {
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(p.surface.copy(alpha = 0.55f), p.surface.copy(alpha = 0.92f)))))
         }
         if (!big) {
-            // Kısa kart (yatay ekranda 2x1 / 4x1): kapak | bilgiler | kontroller tek satırda
-            Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).fillMaxHeight().pressable { actions.open(Screen.Music) }, verticalAlignment = Alignment.CenterVertically) {
-                    BoxWithConstraints(Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
-                        .background(Brush.linearGradient(listOf(p.accent.copy(alpha = 0.6f), p.surface2))), contentAlignment = Alignment.Center) {
+            // Kısa kart: solda kapak, sağda bilgiler ve altında kontroller
+            BoxWithConstraints(Modifier.fillMaxSize().padding(14.dp)) {
+                val tight = maxHeight < 118.dp
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.fillMaxHeight().aspectRatio(1f).pressable { actions.open(Screen.Music) }.clip(RoundedCornerShape(12.dp)).background(p.surface2), contentAlignment = Alignment.Center) {
                         if (art != null) Image(art.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                        else Icon(Icons.Filled.MusicNote, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.fillMaxSize(0.45f))
+                        else Icon(Icons.Filled.MusicNote, null, tint = p.muted, modifier = Modifier.fillMaxSize(0.38f))
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            EqualizerBars(np.playing, p.accent, Modifier.size(14.dp, 12.dp))
-                            Spacer(Modifier.width(6.dp))
-                            AppChip(np.pkg, if (np.appName.isNotBlank()) np.appName else "Müzik", p.accent)
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        Column(Modifier.weight(1f).fillMaxWidth().pressable { actions.open(Screen.Music) }) {
+                            if (!tight) AppChip(np.pkg, if (np.appName.isNotBlank()) np.appName else "Müzik", p.accent)
+                            Text(if (np.hasMedia) np.title else "Müzik çalmıyor", color = p.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+                                maxLines = 1, modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 3000))
+                            Text(if (np.hasMedia) np.artist.ifBlank { np.album } else if (!access) "Bildirim erişimi ver" else "Bir müzik uygulaması aç",
+                                color = p.muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Text(if (np.hasMedia) np.title else "Müzik çalmıyor", color = p.text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                            maxLines = 1, modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500))
-                        Text(if (np.hasMedia) np.artist.ifBlank { np.album } else if (!access) "Bildirim erişimi ver" else "Uygulama aç",
-                            color = p.muted, fontSize = 14.sp, maxLines = 1, modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2500))
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    RoundIconButton(if (np.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, size = 58.dp, filled = true) { MediaHub.playPause(ctx) }
-                    Spacer(Modifier.height(4.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        RoundIconButton(Icons.Filled.SkipPrevious, size = 44.dp) { MediaHub.prev(ctx) }
-                        RoundIconButton(Icons.Filled.SkipNext, size = 44.dp) { MediaHub.next(ctx) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            RoundIconButton(Icons.Filled.SkipPrevious, size = 46.dp, desc = "Önceki") { MediaHub.prev(ctx) }
+                            RoundIconButton(if (np.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, size = 50.dp, filled = true, tint = p.text, desc = "Oynat / duraklat") { MediaHub.playPause(ctx) }
+                            RoundIconButton(Icons.Filled.SkipNext, size = 46.dp, desc = "Sonraki") { MediaHub.next(ctx) }
+                        }
                     }
                 }
             }
@@ -298,7 +305,7 @@ private fun MusicCard(w: Int, h: Int, modifier: Modifier) {
             Row(Modifier.fillMaxWidth().weight(1f).pressable { actions.open(Screen.Music) }, verticalAlignment = Alignment.CenterVertically) {
                 val artSize = if (big) 128.dp else 66.dp
                 Box(Modifier.size(artSize).clip(RoundedCornerShape(if (big) 18.dp else 14.dp))
-                    .background(Brush.linearGradient(listOf(p.accent.copy(alpha = 0.6f), p.surface2))), contentAlignment = Alignment.Center) {
+                    .background(Brush.linearGradient(listOf(p.surface2, p.track))), contentAlignment = Alignment.Center) {
                     if (art != null) Image(art.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     else Icon(Icons.Filled.MusicNote, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(artSize * 0.45f))
                 }
@@ -310,7 +317,7 @@ private fun MusicCard(w: Int, h: Int, modifier: Modifier) {
                         AppChip(np.pkg, if (np.appName.isNotBlank()) np.appName else "Müzik", p.accent)
                     }
                     Spacer(Modifier.height(if (big) 6.dp else 2.dp))
-                    Text(if (np.hasMedia) np.title else "Müzik çalmıyor", color = p.text, fontSize = if (big) 26.sp else 19.sp, fontWeight = FontWeight.Bold,
+                    Text(if (np.hasMedia) np.title else "Müzik çalmıyor", color = p.text, fontSize = if (big) 26.sp else 19.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500))
                     Text(if (np.hasMedia) np.artist.ifBlank { np.album } else if (!access) "Tam kontrol için bildirim erişimi ver" else "Bir müzik uygulaması aç",
                         color = p.muted, fontSize = if (big) 17.sp else 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -324,8 +331,8 @@ private fun MusicCard(w: Int, h: Int, modifier: Modifier) {
                     drawRoundRect(p.accent, size = Size(size.width * (pos.toFloat() / np.durationMs).coerceIn(0f, 1f), size.height), cornerRadius = CornerRadius(3f))
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 3.dp)) {
-                    Text(Fmt.duration(pos), color = p.muted, fontSize = 11.sp, fontFamily = p.digitFont, modifier = Modifier.weight(1f))
-                    Text("-" + Fmt.duration((np.durationMs - pos).coerceAtLeast(0)), color = p.muted, fontSize = 11.sp, fontFamily = p.digitFont)
+                    Text(Fmt.duration(pos), color = p.muted, fontSize = 13.sp, fontFamily = p.digitFont, modifier = Modifier.weight(1f))
+                    Text("-" + Fmt.duration((np.durationMs - pos).coerceAtLeast(0)), color = p.muted, fontSize = 13.sp, fontFamily = p.digitFont)
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = if (big) 8.dp else 4.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
@@ -363,13 +370,13 @@ private fun MapCard(editing: Boolean, modifier: Modifier) {
             }
             Row(Modifier.align(Alignment.BottomStart).padding(10.dp).clip(RoundedCornerShape(14.dp)).background(p.bg.copy(alpha = 0.85f)).padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.Bottom) {
-                Text("${s.speedKmh.roundToInt()}", color = if (s.overLimit) p.danger else p.text, fontSize = 34.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
-                Text(" " + SPEED_UNIT.uppercase(), color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 7.dp))
+                Text("${s.speedKmh.roundToInt()}", color = if (s.overLimit) p.danger else p.text, fontSize = 34.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
+                Text(" $SPEED_UNIT", color = p.muted, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 6.dp))
             }
             s.speedLimit?.let { LimitSign(it, Modifier.align(Alignment.BottomEnd).padding(10.dp).size(52.dp)) }
             Column(Modifier.align(Alignment.TopStart).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 s.nav?.let { NavBanner(it) }
-                s.cameraDistanceM?.let { Pill("KAMERA ${it.roundToInt()} m", p.danger, icon = Icons.Filled.CameraAlt, filled = true) }
+                s.cameraDistanceM?.let { Pill("Kamera ${it.roundToInt()} m", p.danger, icon = Icons.Filled.CameraAlt, filled = true) }
                 val dest = s.destination
                 if (dest != null && s.destRemainingM != null && s.nav == null)
                     Pill("${dest.name.take(18)} • ${Fmt.km(s.destRemainingM)}" + (s.destEtaMs?.let { " • " + Fmt.time(it) } ?: ""), p.accent, icon = Icons.Filled.Flag, filled = true)
@@ -383,8 +390,8 @@ private fun ClockCard(w: Int, modifier: Modifier) {
     val p = LocalPalette.current
     val now = ticker()
     MotoCard(modifier) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(SimpleDateFormat("HH:mm", Locale("tr")).format(Date(now)), color = p.text, fontSize = if (w >= 2) 64.sp else 46.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
+            Text(SimpleDateFormat("HH:mm", Locale("tr")).format(Date(now)), color = p.text, fontSize = if (w >= 2) 64.sp else 46.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
             Text(SimpleDateFormat(if (w >= 2) "EEEE, d MMMM" else "EEE d MMM", Locale("tr")).format(Date(now)), color = p.muted, fontSize = 14.sp, textAlign = TextAlign.Center)
         }
     }
@@ -414,10 +421,10 @@ private fun WeatherCard(w: Int, modifier: Modifier) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 if (wt == null) Text("Yükleniyor…", color = p.muted, fontSize = 13.sp)
                 else if (w >= 2) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(weatherIcon(wt.code), null, tint = p.accent, modifier = Modifier.size(52.dp))
+                    Icon(weatherIcon(wt.code), null, tint = p.text, modifier = Modifier.size(46.dp))
                     Spacer(Modifier.width(10.dp))
                     Column {
-                        Text("${wt.tempC.roundToInt()}°", color = p.text, fontSize = 48.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, lineHeight = 48.sp)
+                        Text("${wt.tempC.roundToInt()}°", color = p.text, fontSize = 48.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, lineHeight = 48.sp)
                         Text(OsmApi.weatherText(wt.code), color = p.muted, fontSize = 13.sp)
                     }
                     Spacer(Modifier.width(18.dp))
@@ -426,14 +433,12 @@ private fun WeatherCard(w: Int, modifier: Modifier) {
                         WxLine(Icons.Filled.Air, "${wt.windKmh.roundToInt()} km/sa" + if (wt.gustKmh > wt.windKmh + 8) " (ani ${wt.gustKmh.roundToInt()})" else "")
                         WxLine(Icons.Filled.Opacity, "Yağış %${wt.rainProb} • Nem %${wt.humidity}")
                     }
-                } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(weatherIcon(wt.code), null, tint = p.accent, modifier = Modifier.size(32.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("${wt.tempC.roundToInt()}°", color = p.text, fontSize = 40.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
+                } else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${wt.tempC.roundToInt()}°", color = p.text, fontSize = 44.sp, lineHeight = 44.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
+                        Icon(weatherIcon(wt.code), null, tint = p.muted, modifier = Modifier.size(30.dp))
                     }
-                    Text(OsmApi.weatherText(wt.code), color = p.muted, fontSize = 13.sp)
-                    Text("Hissedilen ${wt.feelsC.roundToInt()}° • %${wt.rainProb}", color = p.muted, fontSize = 11.sp)
+                    Text("${OsmApi.weatherText(wt.code)}, yağış %${wt.rainProb}", color = p.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -526,7 +531,7 @@ private fun SpeedLimitCard(modifier: Modifier) {
                     s.speedLimit == null -> "Bilinmiyor"
                     s.overLimit -> "Sınırı aşıyorsun"
                     else -> "Sınır içinde"
-                }, color = if (s.cameraDistanceM != null || s.overLimit) p.danger else p.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                }, color = if (s.cameraDistanceM != null || s.overLimit) p.danger else p.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
             )
         }
     }
@@ -541,7 +546,7 @@ private fun CompassCard(small: Boolean, modifier: Modifier) {
         else {
             CompassRose(s.headingDeg, Modifier.fillMaxSize().padding(10.dp))
             CardLabel("Pusula", Icons.Filled.Explore, Modifier.align(Alignment.TopStart))
-            Text("${Geo.compassName(s.headingDeg)} ${s.headingDeg.roundToInt()}°", color = p.text, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, fontSize = 20.sp,
+            Text("${Geo.compassName(s.headingDeg)} ${s.headingDeg.roundToInt()}°", color = p.text, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, fontSize = 20.sp,
                 modifier = Modifier.align(Alignment.BottomCenter))
         }
     }
@@ -593,7 +598,7 @@ private fun NavShortcutsCard(w: Int, h: Int, modifier: Modifier) {
                         Column(Modifier.weight(1f).fillMaxHeight().pressable { sc.act() }.clip(RoundedCornerShape(16.dp)).background(p.surface2)
                             .border(1.dp, p.stroke, RoundedCornerShape(16.dp)),
                             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(sc.icon, sc.label, tint = p.accent, modifier = Modifier.size(28.dp))
+                            Icon(sc.icon, sc.label, tint = p.text, modifier = Modifier.size(26.dp))
                             Text(sc.label, color = p.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
@@ -627,17 +632,17 @@ private fun FuelCard(w: Int, modifier: Modifier) {
     val p = LocalPalette.current
     val actions = LocalActions.current
     val stats = remember(fuel) { Calc.fuel(fuel) }
-    val odo = Store.odometerKm(if (s.recording) s.distanceM else 0.0)
+    val odo = Store.odometerKm()
     val range = Calc.rangeKm(st.tankLiters, stats, odo)
     MotoCard(modifier, onClick = { actions.open(Screen.Fuel) }, highlight = if (range != null && range < 40) p.warn else null) {
         Column(Modifier.fillMaxSize()) {
-            Metric("Menzil", Icons.Filled.LocalGasStation, range?.let { "${it.roundToInt()}" } ?: "--", "km",
+            Metric("Menzil", Icons.Filled.LocalGasStation, if (range != null && range <= 0f) "Bitti" else range?.let { "${it.roundToInt()}" } ?: "--", if (range != null && range <= 0f) null else "km",
                 color = if (range != null && range < 40) p.warn else null,
-                sub = if (range == null) "Yakıt kaydı ekle" else if (w >= 2 && stats.avgL100 != null) "Ort. %.1f L/100 km".format(stats.avgL100) else null)
+                sub = if (range == null) "Yakıt kaydı ekle" else if (range <= 0f) "Yakıt aldıysan kaydet" else if (w >= 2 && stats.avgL100 != null) "Ort. %.1f L/100 km".format(stats.avgL100) else null)
         }
         if (range != null) {
             val full = st.tankLiters * 100f / (stats.avgL100 ?: 5f)
-            Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(5.dp)) {
+            Canvas(Modifier.align(Alignment.TopEnd).padding(top = 8.dp).width(54.dp).height(4.dp)) {
                 drawRoundRect(p.track, cornerRadius = CornerRadius(3f))
                 drawRoundRect(if (range < 40) p.warn else p.accent, size = Size(size.width * (range / full).coerceIn(0f, 1f), size.height), cornerRadius = CornerRadius(3f))
             }
@@ -656,21 +661,20 @@ private fun MaintCard(w: Int, modifier: Modifier) {
     val dueCount = statuses.count { it.due }
     MotoCard(modifier, onClick = { actions.open(Screen.Maintenance) }, highlight = if (top?.due == true) p.danger else null) {
         Column(Modifier.fillMaxSize()) {
-            CardLabel("Bakım", Icons.Filled.Build)
-            Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                if (top == null) {
-                    Text("Kurulum yap", color = p.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text("Son bakımları işaretle", color = p.muted, fontSize = 12.sp, textAlign = TextAlign.Center)
-                } else {
-                    if (dueCount > 0) Pill("$dueCount kalem bekliyor", p.danger, filled = true) else Pill("Her şey yolunda", p.good, icon = Icons.Filled.CheckCircle)
-                    Spacer(Modifier.height(6.dp))
-                    Text(top.item.name, color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)
-                    val left = buildList {
-                        top.kmLeft?.let { add(if (it <= 0) "km doldu" else "${it.roundToInt()} km") }
-                        top.daysLeft?.let { add(if (it <= 0) "süre doldu" else "$it gün") }
-                    }.joinToString(" • ")
-                    Text(left, color = p.muted, fontSize = 12.sp)
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CardLabel("Bakım", Icons.Filled.Build, Modifier.weight(1f))
+                if (dueCount > 0) Pill("$dueCount", p.danger, filled = true)
+            }
+            Spacer(Modifier.weight(1f))
+            if (top == null) {
+                Text("Bakımı başlat", color = p.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text("Son yapılanları işaretle", color = p.muted, fontSize = 14.sp)
+            } else {
+                Text(top.item.name, color = p.text, fontSize = 20.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(buildList {
+                    top.kmLeft?.let { add(if (it <= 0) "km doldu" else "${it.roundToInt()} km kaldı") }
+                    top.daysLeft?.let { add(if (it <= 0) "süre doldu" else "$it gün kaldı") }
+                }.joinToString(", "), color = if (top.due) p.danger else p.muted, fontSize = 14.sp)
             }
         }
     }
@@ -685,8 +689,8 @@ private fun ContactsCard(w: Int, h: Int, modifier: Modifier) {
     MotoCard(modifier) {
         if (st.favoriteContacts.isEmpty()) {
             Column(Modifier.fillMaxSize().pressable { actions.open(Screen.Contacts) }, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Filled.PersonAdd, null, tint = p.accent, modifier = Modifier.size(34.dp))
-                Text("Favori kişi ekle", color = p.text, fontWeight = FontWeight.Bold)
+                Icon(Icons.Filled.PersonAdd, null, tint = p.muted, modifier = Modifier.size(34.dp))
+                Text("Favori kişi ekle", color = p.text, fontWeight = FontWeight.SemiBold)
             }
         } else {
             val n = (if (w >= 4) 4 else 2) * (if (h >= 2) 2 else 1)
@@ -698,16 +702,16 @@ private fun ContactsCard(w: Int, h: Int, modifier: Modifier) {
                             Row(Modifier.weight(1f).fillMaxHeight().pressable { Nav.call(ctx, c.phone) }.clip(RoundedCornerShape(16.dp)).background(p.surface2)
                                 .border(1.dp, p.stroke, RoundedCornerShape(16.dp)).padding(8.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(42.dp).clip(CircleShape).background(Brush.linearGradient(listOf(p.accent, lerpColor(p.accent, Color.Black, 0.35f)))),
+                                Box(Modifier.size(42.dp).clip(CircleShape).background(p.track),
                                     contentAlignment = Alignment.Center) {
-                                    Text(c.name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                    Text(c.name.take(1).uppercase(), color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(c.name, color = p.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(Icons.Filled.Call, null, tint = p.good, modifier = Modifier.size(12.dp))
-                                        Text(" Ara", color = p.muted, fontSize = 12.sp)
+                                        Text(" Ara", color = p.muted, fontSize = 13.sp)
                                     }
                                 }
                             }
@@ -739,11 +743,11 @@ private fun RecordCard(w: Int, modifier: Modifier) {
                 Column(Modifier.weight(1f)) {
                     CardLabel(if (s.recording) "Kaydediliyor" else "Sürüş kaydı", color = p.danger)
                     if (s.recording) {
-                        Text(Fmt.duration(now - s.recordStart), color = p.text, fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
+                        Text(Fmt.duration(now - s.recordStart), color = p.text, fontSize = 30.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
                         Text("%.1f km • ort. %d $SPEED_UNIT".format(s.distanceM / 1000, s.avgSpeed.roundToInt()), color = p.muted, fontSize = 13.sp)
                     } else {
-                        Text("Başlat", color = p.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text("12 km/sa üstünde kendiliğinden başlar", color = p.muted, fontSize = 12.sp)
+                        Text("Başlat", color = p.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                        Text("12 km/sa üstünde kendiliğinden başlar", color = p.muted, fontSize = 13.sp)
                     }
                 }
             }
@@ -756,12 +760,11 @@ private fun SosCard(modifier: Modifier) {
     val p = LocalPalette.current
     val actions = LocalActions.current
     MotoCard(modifier, onClick = { actions.open(Screen.Emergency) }, highlight = p.danger) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(62.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFFFF5A4F), Color(0xFFB71C1C)))), contentAlignment = Alignment.Center) {
-                Text("SOS", color = Color.White, fontWeight = FontWeight.Black, fontSize = 20.sp)
-            }
-            Spacer(Modifier.height(6.dp))
-            Text("Acil durum", color = p.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Column(Modifier.fillMaxSize()) {
+            CardLabel("Acil durum", Icons.Filled.Warning)
+            Spacer(Modifier.weight(1f))
+            Text("SOS", color = p.danger, fontSize = 44.sp, lineHeight = 44.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
+            Text("Konumla SMS gönder", color = p.muted, fontSize = 14.sp, maxLines = 1)
         }
     }
 }
@@ -777,30 +780,26 @@ private fun TripMeterCard(w: Int, modifier: Modifier) {
     val b = (total - st.tripBResetM).coerceAtLeast(0.0) / 1000
     MotoCard(modifier) {
         Column(Modifier.fillMaxSize()) {
-            CardLabel("Mesafe sayacı", Icons.Filled.Straighten)
-            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-                TripCol("A", a, small = w < 2, onReset = { Store.resetTrip(true, live) })
-                if (w >= 2) {
-                    Box(Modifier.width(1.dp).fillMaxHeight(0.6f).background(p.stroke))
-                    TripCol("B", b, small = false, onReset = { Store.resetTrip(false, live) })
-                }
+            CardLabel("Trip", Icons.Filled.Straighten)
+            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                TripCol("A", a, onReset = { Store.resetTrip(true, live) })
+                if (w >= 2) TripCol("B", b, onReset = { Store.resetTrip(false, live) })
             }
-            Text("Sıfırlamak için iki kez dokun", color = p.muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally), maxLines = 1)
         }
     }
 }
 
 @Composable
-private fun TripCol(name: String, km: Double, small: Boolean, onReset: () -> Unit) {
+private fun TripCol(name: String, km: Double, onReset: () -> Unit) {
     val p = LocalPalette.current
     var armed by remember { mutableStateOf(false) }
     LaunchedEffect(armed) { if (armed) { delay(2500); armed = false } }
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pressable { if (armed) { onReset(); armed = false } else armed = true }) {
-        Pill(if (armed) "SIFIRLA?" else "TRIP $name", if (armed) p.danger else p.accent, filled = armed)
+    Column(Modifier.pressable { if (armed) { onReset(); armed = false } else armed = true }) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(if (km < 100) "%.1f".format(km) else "%.0f".format(km), color = p.text, fontSize = if (small) 32.sp else 38.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
-            Text(" KM", color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
+            Text(if (km < 1000) "%.1f".format(km) else "%.0f".format(km), color = p.text, fontSize = 40.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, maxLines = 1)
+            Text("km", color = p.muted, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 5.dp, bottom = 5.dp))
         }
+        Text(if (armed) "Sıfırlamak için dokun" else "Trip $name", color = if (armed) p.danger else p.muted, fontSize = 14.sp, maxLines = 1)
     }
 }
 
@@ -810,25 +809,9 @@ private fun OdometerCard(w: Int, modifier: Modifier) {
     val st by Store.settings.collectAsState()
     val p = LocalPalette.current
     val actions = LocalActions.current
-    val odo = Store.odometerKm(if (s.recording) s.distanceM else 0.0)
+    val odo = Store.odometerKm()
     MotoCard(modifier, onClick = { actions.open(Screen.Bike) }) {
-        Column(Modifier.fillMaxSize()) {
-            CardLabel("Kilometre", Icons.Filled.Speed)
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    // mekanik sayaç görünümü
-                    Row {
-                        "%06d".format(odo.toLong().coerceAtMost(999_999)).forEach { ch ->
-                            Box(Modifier.padding(1.dp).clip(RoundedCornerShape(4.dp)).background(p.bg).border(1.dp, p.stroke, RoundedCornerShape(4.dp))
-                                .padding(horizontal = if (w >= 2) 5.dp else 2.dp, vertical = 1.dp)) {
-                                Text(ch.toString(), color = p.text, fontSize = if (w >= 2) 30.sp else 20.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
-                            }
-                        }
-                    }
-                    Text(st.bikeName, color = p.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp), maxLines = 1)
-                }
-            }
-        }
+        Metric("Kilometre", Icons.Filled.Speed, "%,d".format(Locale("tr"), odo.toLong()), "km", sub = st.bikeName, size = if (w >= 2) 44.sp else 36.sp)
     }
 }
 
@@ -846,8 +829,8 @@ private fun GForceCard(w: Int, h: Int, modifier: Modifier) {
                     GForceCircle(s.gLat, s.gLong, s.gTrail, modifier = Modifier.fillMaxSize().padding(top = 16.dp, bottom = 4.dp), labels = h >= 2)
                 }
                 if (h >= 2) Column(Modifier.width(96.dp).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
-                    GRow("Gaz", s.maxAccelG, p.good); GRow("Fren", s.maxBrakeG, p.danger); GRow("Yanal", s.maxLatG, p.accent)
-                    Text("Sıfırla: dokun", color = p.muted, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
+                    GRow("Gaz", s.maxAccelG, p.text); GRow("Fren", s.maxBrakeG, p.text); GRow("Yanal", s.maxLatG, p.text)
+                    Text("Sıfırla: dokun", color = p.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                 }
             }
             CardLabel("G-kuvveti", Icons.Filled.Adjust, Modifier.align(Alignment.TopStart))
@@ -859,10 +842,10 @@ private fun GForceCard(w: Int, h: Int, modifier: Modifier) {
 private fun GRow(label: String, v: Float, c: Color) {
     val p = LocalPalette.current
     Column(Modifier.padding(vertical = 4.dp)) {
-        Text(label.uppercase(), color = p.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Text(label, color = p.muted, fontSize = 13.sp)
         Row(verticalAlignment = Alignment.Bottom) {
-            Text("%.2f".format(v), color = c, fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
-            Text(" g", color = p.muted, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp))
+            Text("%.2f".format(v), color = c, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
+            Text(" g", color = p.muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 4.dp))
         }
     }
 }
@@ -881,7 +864,7 @@ private fun LapCard(h: Int, modifier: Modifier) {
         Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CardLabel("Tur zamanlayıcı", Icons.Filled.Flag, Modifier.weight(1f))
-                if (s.lapLine != null) Pill("TUR ${s.laps.size + 1}", p.accent, filled = true)
+                if (s.lapLine != null) Pill("Tur ${s.laps.size + 1}", p.accent, filled = true)
             }
             if (s.lapLine == null) {
                 Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -892,10 +875,10 @@ private fun LapCard(h: Int, modifier: Modifier) {
                 }
             } else {
                 Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(lapFmt((now - s.lapStart).coerceAtLeast(0)), color = p.text, fontSize = if (h >= 2) 58.sp else 40.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
+                    Text(lapFmt((now - s.lapStart).coerceAtLeast(0)), color = p.text, fontSize = if (h >= 2) 58.sp else 40.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         s.laps.lastOrNull()?.let { Text("Son ${lapFmt(it)}", color = p.muted, fontSize = 14.sp, fontFamily = p.digitFont) }
-                        s.bestLap?.let { Text("En iyi ${lapFmt(it)}", color = p.good, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont) }
+                        s.bestLap?.let { Text("En iyi ${lapFmt(it)}", color = p.good, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont) }
                     }
                     if (h >= 2) {
                         Spacer(Modifier.height(8.dp))
@@ -945,19 +928,19 @@ private fun EtaCard(w: Int, h: Int, modifier: Modifier) {
                     IconTile(Icons.Filled.Search, size = 48.dp)
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("Nereye gidiyoruz?", color = p.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Text("Hedef seç, kalan km ve varış saati burada görünsün", color = p.muted, fontSize = 12.sp, maxLines = 2)
+                        Text("Nereye gidiyoruz?", color = p.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Hedef seç, kalan km ve varış saati burada görünsün", color = p.muted, fontSize = 13.sp, maxLines = 2)
                     }
                 }
             } else {
-                Text(dest.name, color = p.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(dest.name, color = p.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
                     val rem = s.destRemainingM
                     BigNumber(if (rem == null) "--" else if (rem < 1000) "${rem.roundToInt()}" else "%.1f".format(rem / 1000), if (rem != null && rem < 1000) "m kaldı" else "km kaldı", p.text, 36.sp)
                     BigNumber(s.destEtaMs?.let { Fmt.time(it) } ?: "--:--", "varış", p.accent, 36.sp)
                     if (w >= 4 || h >= 2) BigNumber(s.destEtaMs?.let { "${((it - System.currentTimeMillis()) / 60000).coerceAtLeast(0)}" } ?: "--", "dakika", p.text, 36.sp)
                 }
-                if (s.routeLoading) Text("Rota hesaplanıyor…", color = p.muted, fontSize = 11.sp)
+                if (s.routeLoading) Text("Rota hesaplanıyor…", color = p.muted, fontSize = 13.sp)
             }
         }
     }
@@ -989,10 +972,10 @@ private fun NotificationsCard(w: Int, h: Int, modifier: Modifier) {
                         if (ic != null) Image(ic.asImageBitmap(), null, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)))
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(item.title.ifBlank { item.appName }, color = p.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(item.text, color = p.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(item.title.ifBlank { item.appName }, color = p.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(item.text, color = p.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Text(Fmt.time(item.time), color = p.muted, fontSize = 11.sp)
+                        Text(Fmt.time(item.time), color = p.muted, fontSize = 13.sp)
                     }
                 }
             }

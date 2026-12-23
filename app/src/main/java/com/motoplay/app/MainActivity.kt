@@ -51,7 +51,11 @@ object OrientState {
     }
 }
 
+/** Küçük pencere (resim içinde resim) durumu. */
+object PipState { val active = kotlinx.coroutines.flow.MutableStateFlow(false) }
+
 class MainActivity : ComponentActivity() {
+
 
     private val voiceText = mutableStateOf<String?>(null)
 
@@ -107,6 +111,7 @@ class MainActivity : ComponentActivity() {
 
     private fun checkAutoLock(landscape: Boolean) {
         val s = Store.settings.value
+        if (PipState.active.value || (android.os.Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode)) return
         if (lastLandscape != null && lastLandscape != landscape && s.orientationLock == 0 && s.rotationHint) {
             OrientState.hint.value = System.currentTimeMillis() to landscape
         }
@@ -116,6 +121,20 @@ class MainActivity : ComponentActivity() {
             OrientState.lockCurrent(true)
             RideRepo.alert("Yatay konum kilitlendi")
         }
+    }
+
+    /** Kayıt ya da navigasyon sürerken ana ekrana / başka uygulamaya geçince küçük pencerede devam et. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        val s = RideRepo.state.value
+        if (android.os.Build.VERSION.SDK_INT < 26 || !Store.settings.value.pip || !(s.recording || s.destination != null) || s.crashCountdown != null) return
+        if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        runCatching { enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(16, 9)).build()) }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        PipState.active.value = isInPictureInPictureMode
     }
 
     override fun onStart() {

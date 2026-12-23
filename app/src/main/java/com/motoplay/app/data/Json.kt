@@ -63,6 +63,12 @@ object Json {
         put("liveTopic", s.liveTopic ?: ""); put("liveSharing", s.liveSharing); put("liveIntervalSec", s.liveIntervalSec)
         put("routePref", s.routePref); put("curveAlerts", s.curveAlerts); put("remoteKeys", s.remoteKeys)
         put("volumeKeysPages", s.volumeKeysPages); put("bgAnim", s.bgAnim); put("cardAnim", s.cardAnim); put("docsWarnedDay", s.docsWarnedDay); put("touchLockAuto", s.touchLockAuto)
+        put("cameraDirection", s.cameraDirection); put("roadAlerts", s.roadAlerts); put("routeWxAlerts", s.routeWxAlerts)
+        put("autoCall", s.autoCall); put("pip", s.pip); put("bgReminders", s.bgReminders); put("watchAlerts", s.watchAlerts)
+        put("backupFolder", s.backupFolder ?: ""); put("lastBackupAt", s.lastBackupAt); put("updateCheck", s.updateCheck)
+        put("obdAddress", s.obdAddress ?: ""); put("obdName", s.obdName ?: ""); put("obdAuto", s.obdAuto); put("obdMaxTemp", s.obdMaxTemp)
+        put("camAudio", s.camAudio); put("camOverlay", s.camOverlay); put("camAuto", s.camAuto); put("camSegmentMin", s.camSegmentMin)
+        put("camMaxGb", s.camMaxGb); put("camHd", s.camHd); put("bikeId", s.bikeId)
         put("docs", JSONArray().apply { s.docs.forEach { put(JSONObject().put("id", it.id).put("name", it.name).put("expiry", it.expiry).put("note", it.note)) } })
         put("expenses", JSONArray().apply { s.expenses.forEach { put(JSONObject().put("id", it.id).put("time", it.time).put("cat", it.category).put("amount", it.amount.toDouble()).put("note", it.note)) } })
     }
@@ -175,6 +181,12 @@ object Json {
             routePref = str("routePref", "fast"), curveAlerts = bool("curveAlerts", true), remoteKeys = bool("remoteKeys", true),
             volumeKeysPages = bool("volumeKeysPages", false), bgAnim = str("bgAnim", "none"), cardAnim = bool("cardAnim", true),
             docsWarnedDay = int("docsWarnedDay", 0), touchLockAuto = bool("touchLockAuto", false),
+            cameraDirection = bool("cameraDirection", true), roadAlerts = bool("roadAlerts", true), routeWxAlerts = bool("routeWxAlerts", true),
+            autoCall = bool("autoCall", false), pip = bool("pip", true), bgReminders = bool("bgReminders", true), watchAlerts = bool("watchAlerts", false),
+            backupFolder = nstr("backupFolder"), lastBackupAt = if (o.has("lastBackupAt")) o.optLong("lastBackupAt") else 0L, updateCheck = bool("updateCheck", false),
+            obdAddress = nstr("obdAddress"), obdName = nstr("obdName"), obdAuto = bool("obdAuto", true), obdMaxTemp = int("obdMaxTemp", 110),
+            camAudio = bool("camAudio", false), camOverlay = bool("camOverlay", true), camAuto = bool("camAuto", false), camSegmentMin = int("camSegmentMin", 3),
+            camMaxGb = int("camMaxGb", 8), camHd = bool("camHd", true), bikeId = str("bikeId", ""),
             docs = o.optJSONArray("docs")?.mapObj { DocItem(it.optString("id"), it.optString("name"), it.optLong("expiry"), it.optString("note")) } ?: emptyList(),
             expenses = o.optJSONArray("expenses")?.mapObj { Expense(it.optString("id"), it.optLong("time"), it.optString("cat"), it.optDouble("amount").toFloat(), it.optString("note")) } ?: emptyList(),
         )
@@ -268,14 +280,14 @@ object Json {
         put("id", s.id); put("start", s.start); put("end", s.end); put("distanceM", s.distanceM)
         put("movingMs", s.movingMs); put("maxSpeed", s.maxSpeed.toDouble()); put("avgSpeed", s.avgSpeed.toDouble())
         put("maxLeanLeft", s.maxLeanLeft.toDouble()); put("maxLeanRight", s.maxLeanRight.toDouble())
-        put("corners", s.corners); put("best0100Ms", s.best0100Ms); put("title", s.title)
+        put("corners", s.corners); put("best0100Ms", s.best0100Ms); put("title", s.title); put("bikeId", s.bikeId)
     }
 
     fun summary(o: JSONObject) = TripSummary(
         o.optString("id"), o.optLong("start"), o.optLong("end"), o.optDouble("distanceM"),
         o.optLong("movingMs"), o.optDouble("maxSpeed").toFloat(), o.optDouble("avgSpeed").toFloat(),
         o.optDouble("maxLeanLeft").toFloat(), o.optDouble("maxLeanRight").toFloat(),
-        o.optInt("corners"), o.optLong("best0100Ms"), o.optString("title", "")
+        o.optInt("corners"), o.optLong("best0100Ms"), o.optString("title", ""), o.optString("bikeId", "")
     )
 
     fun trip(t: Trip) = JSONObject().put("summary", summary(t.summary)).put("points", JSONArray().apply {

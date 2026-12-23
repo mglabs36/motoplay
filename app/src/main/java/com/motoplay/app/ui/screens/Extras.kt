@@ -99,22 +99,22 @@ fun GroupScreen() {
             }
             SettingsGroup("Gruba katıl") {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Field("Grup kodu", code, { code = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(8) }, Modifier.weight(1f))
+                    Field("Grup kodu", code, { code = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(12) }, Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
                     BigButton("Katıl", Icons.Filled.Login, height = 54.dp) {
                         if (name.isBlank()) { ctx.toast("Önce adını yaz"); return@BigButton }
-                        if (code.length < 4) { ctx.toast("Kod en az 4 karakter"); return@BigButton }
+                        if (code.length < 10) { ctx.toast("Kod 10 karakter olmalı"); return@BigButton }
                         Store.updateSettings { it.copy(riderName = name.trim()) }
                         GroupRide.join(code)
                     }
                 }
             }
         } else {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.horizontalGradient(listOf(p.accent.copy(alpha = 0.3f), p.surface)))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.surface)
                 .border(1.dp, p.accent.copy(alpha = 0.5f), RoundedCornerShape(22.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("GRUP KODU", color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                    Text(g.code!!, color = p.text, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, fontFamily = p.digitFont, letterSpacing = 4.sp)
+                    Text("Grup kodu", color = p.muted, fontSize = 14.sp)
+                    Text(g.code!!, color = p.text, fontSize = 34.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, letterSpacing = 2.sp)
                     Text(if (g.connected) "Bağlı • ${g.members.size} arkadaş" else (g.error ?: "Bağlanıyor…"), color = if (g.connected) p.good else p.warn, fontSize = 13.sp)
                 }
                 RoundIconButton(Icons.Filled.Share, size = 52.dp, desc = "Paylaş") {
@@ -145,15 +145,15 @@ fun GroupScreen() {
                     Icon(Icons.Filled.Navigation, "Yanına git", tint = p.accent)
                 }
             }
-            Text("Biri 3 km'den fazla geride kalırsa ya da sinyali 2 dakika kesilirse sesli uyarı alırsın. Bir arkadaşa dokunursan yanına rota çizilir.",
-                color = p.muted, fontSize = 12.sp)
+            Text("Biri 3 km'den fazla geride kalırsa ya da sinyali 7 dakika kesilirse sesli uyarı alırsın. Bir arkadaşa dokunursan yanına rota çizilir. Konumlar grup koduyla şifrelenir. Ücretsiz servis sınırı nedeniyle konumlar başta 40 sn'de bir, uzun sürüşlerde daha seyrek yenilenir.",
+                color = p.muted, fontSize = 13.sp)
         }
 
         SectionTitle("CANLI KONUM PAYLAŞIMI")
         SettingsGroup(footer = "Ailen bağlantıyı tarayıcıda ya da ücretsiz ntfy uygulamasında açarak konumunu, hızını ve varış saatini canlı görür. Bağlantıyı yalnızca güvendiğin kişilerle paylaş.") {
             if (g.liveTopic == null) {
                 Column(Modifier.padding(12.dp)) {
-                    ChoiceRow("Güncelleme sıklığı", listOf(15, 30, 60, 120), st.liveIntervalSec, { if (it < 60) "$it sn" else "${it / 60} dk" }) { v ->
+                    ChoiceRow("Güncelleme sıklığı", listOf(40, 60, 120), st.liveIntervalSec, { if (it < 60) "$it sn" else "${it / 60} dk" }) { v ->
                         Store.updateSettings { it.copy(liveIntervalSec = v) }
                     }
                     BigButton("Canlı paylaşımı başlat", Icons.Filled.ShareLocation, Modifier.fillMaxWidth(), color = Color(0xFF1E8E3E), height = 58.dp) {
@@ -218,7 +218,7 @@ fun StatsScreen() {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.surface).padding(4.dp)) {
             listOf("Hafta", "Ay", "Yıl").forEachIndexed { i, t ->
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (tab == i) p.accent else Color.Transparent).clickable { tab = i }.padding(10.dp),
-                    contentAlignment = Alignment.Center) { Text(t, color = if (tab == i) p.onAccent else p.text, fontWeight = FontWeight.Bold) }
+                    contentAlignment = Alignment.Center) { Text(t, color = if (tab == i) p.onAccent else p.text, fontWeight = FontWeight.SemiBold) }
             }
         }
         val cal = Calendar.getInstance()
@@ -254,10 +254,10 @@ fun StatsScreen() {
             Row(Modifier.fillMaxWidth().height(150.dp), horizontalArrangement = Arrangement.spacedBy(if (tab == 1) 2.dp else 6.dp), verticalAlignment = Alignment.Bottom) {
                 km.forEachIndexed { i, v ->
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (v > 0 && tab != 1) Text("%.0f".format(v), color = p.text, fontSize = 10.sp)
+                        if (v > 0 && tab != 1) Text("%.0f".format(v), color = p.text, fontSize = 13.sp)
                         Box(Modifier.fillMaxWidth().fillMaxHeight((v / mx).toFloat().coerceIn(0.02f, 0.82f)).clip(RoundedCornerShape(4.dp))
                             .background(if (v > 0) Brush.verticalGradient(listOf(p.accent, p.accent.copy(alpha = 0.55f))) else Brush.verticalGradient(listOf(p.track, p.track))))
-                        if (tab != 1 || i % 5 == 0) Text(buckets[i].label, color = p.muted, fontSize = 10.sp, maxLines = 1)
+                        if (tab != 1 || i % 5 == 0) Text(buckets[i].label, color = p.muted, fontSize = 13.sp, maxLines = 1)
                     }
                 }
             }
@@ -275,8 +275,8 @@ fun StatsScreen() {
                         Icon(b.icon, null, tint = if (b.earned) Color(0xFF3E2723) else p.muted, modifier = Modifier.size(30.dp))
                     }
                     Spacer(Modifier.height(6.dp))
-                    Text(b.title, color = if (b.earned) p.text else p.muted, fontWeight = FontWeight.Bold, fontSize = 14.sp, textAlign = TextAlign.Center)
-                    Text(b.desc, color = p.muted, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 2)
+                    Text(b.title, color = if (b.earned) p.text else p.muted, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, textAlign = TextAlign.Center)
+                    Text(b.desc, color = p.muted, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 2)
                     if (!b.earned) LinearProgressIndicator(progress = { b.progress }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(5.dp).clip(RoundedCornerShape(3.dp)),
                         color = p.accent, trackColor = p.track)
                 }
@@ -331,7 +331,7 @@ fun ExpensesScreen() {
                                 if (v > 0) { val h = (v / mx * size.height * 0.95).toFloat(); drawRect(catColors[ci], Offset(0f, y - h), Size(size.width, h)); y -= h }
                             }
                         }
-                        Text(months[i].first, color = p.muted, fontSize = 10.sp, maxLines = 1)
+                        Text(months[i].first, color = p.muted, fontSize = 13.sp, maxLines = 1)
                     }
                 }
             }
@@ -427,12 +427,12 @@ fun DocsScreen() {
                 IconTile(Icons.Filled.Description, col, 44.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(d.name, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(d.name, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     Text("Bitiş: ${Fmt.day(d.expiry)}" + (if (d.note.isNotBlank()) " • ${d.note}" else ""), color = p.muted, fontSize = 13.sp)
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(if (days < 0) "${-days}" else "$days", color = col, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, fontFamily = p.digitFont)
-                    Text(if (days < 0) "gün geçti" else "gün kaldı", color = col, fontSize = 11.sp)
+                    Text(if (days < 0) "${-days}" else "$days", color = col, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
+                    Text(if (days < 0) "gün geçti" else "gün kaldı", color = col, fontSize = 13.sp)
                 }
             }
         }

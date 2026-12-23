@@ -86,7 +86,7 @@ private fun PlaceRow(icon: ImageVector, title: String, sub: String?, trailing: S
         IconTile(icon, iconColor, size = 40.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = p.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!sub.isNullOrBlank()) Text(sub, color = p.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (trailing != null) Text(trailing, color = p.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -214,7 +214,7 @@ fun NavigationScreen() {
                             IconTile(Icons.Filled.Flag, Color(0xFF1E8E3E), size = 48.dp)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(sel.title, color = p.text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(sel.title, color = p.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 if (sel.subtitle.isNotBlank()) Text(sel.subtitle, color = p.muted, fontSize = 14.sp, maxLines = 2)
                             }
                         }
@@ -237,7 +237,7 @@ fun NavigationScreen() {
                         }
                         if (pv != null && (pv.motorwayM > 500 || pv.tollM > 0)) Text(
                             listOfNotNull(if (pv.motorwayM > 500) "Otoyol: ${NavText.distText(pv.motorwayM)}" else null, if (pv.tollM > 0) "Paralı yol: ${NavText.distText(pv.tollM)}" else null).joinToString(" • "),
-                            color = p.warn, fontSize = 12.sp)
+                            color = p.warn, fontSize = 13.sp)
                         if (s.destination != null) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 BigButton("Durak ekle", Icons.Filled.AddLocationAlt, Modifier.weight(1f), height = 58.dp, filled = false) {
@@ -275,7 +275,7 @@ fun NavigationScreen() {
                                 Icon(Icons.Filled.Navigation, null, tint = Color(0xFF2EBD59))
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text("Navigasyona dön: ${d.name}", color = p.text, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("Navigasyona dön: ${d.name}", color = p.text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text((s.destRemainingM?.let { NavText.distText(it) } ?: "") + (s.destEtaMs?.let { " • varış " + Fmt.time(it) } ?: ""), color = p.muted, fontSize = 13.sp)
                                 }
                                 TextButton(onClick = { RideRepo.send(RideRepo.Command.ClearDestination) }) { Text("Bitir", color = p.danger) }
@@ -285,7 +285,7 @@ fun NavigationScreen() {
                                 Text("  Duraklar: " + s.waypoints.joinToString(" → ") { it.name }, color = p.text, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 2)
                                 TextButton(onClick = { RideRepo.send(RideRepo.Command.ClearWaypoints) }) { Text("Temizle", color = p.muted) }
                             }
-                            Text("Ara durak eklemek için bir yer ara ve \"Durak ekle\"ye bas.", color = p.muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp))
+                            Text("Ara durak eklemek için bir yer ara ve \"Durak ekle\"ye bas.", color = p.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BigButton("Eve git", Icons.Filled.Home, Modifier.weight(1f), height = 54.dp) {
@@ -295,7 +295,7 @@ fun NavigationScreen() {
                                 st.work?.let { start(it) } ?: ctx.toast("Önce bir adres seçip \"İş olarak kaydet\"e bas")
                             }
                         }
-                        Text("YAKINDA ARA", color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
+                        Text("Yakında ara", color = p.muted, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(OsmApi.PoiKind.FUEL, OsmApi.PoiKind.MOTO_SHOP, OsmApi.PoiKind.CAFE, OsmApi.PoiKind.RESTAURANT, OsmApi.PoiKind.MOTO_PARK,
                                 OsmApi.PoiKind.PHARMACY, OsmApi.PoiKind.HOSPITAL, OsmApi.PoiKind.ATM).forEach { k ->
@@ -308,7 +308,7 @@ fun NavigationScreen() {
                             }
                         }
                         if (st.recentPlaces.isNotEmpty()) {
-                            Text("SON GİDİLENLER", color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
+                            Text("Son gidilenler", color = p.muted, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
                             st.recentPlaces.forEach { pl ->
                                 PlaceRow(Icons.Filled.History, pl.name, null, if (!s.lat.isNaN()) Fmt.km(Geo.distanceM(s.lat, s.lon, pl.lat, pl.lon).toDouble()) else null) {
                                     select(OsmApi.SearchResult(pl.name, "", pl.lat, pl.lon))
@@ -316,7 +316,7 @@ fun NavigationScreen() {
                             }
                         }
                         if (st.savedPlaces.isNotEmpty()) {
-                            Text("FAVORİLER", color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
+                            Text("Favoriler", color = p.muted, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
                             st.savedPlaces.forEach { pl ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.weight(1f)) {
@@ -328,7 +328,7 @@ fun NavigationScreen() {
                                 }
                             }
                         }
-                        Text("İpucu: haritada bir noktaya uzun basarak da hedef seçebilirsin.", color = p.muted, fontSize = 12.sp, modifier = Modifier.padding(4.dp))
+                        Text("İpucu: haritada bir noktaya uzun basarak da hedef seçebilirsin.", color = p.muted, fontSize = 13.sp, modifier = Modifier.padding(4.dp))
                     }
                 }
             }
@@ -396,7 +396,7 @@ fun NearbyScreen(initial: OsmApi.PoiKind) {
                 RoundIconButton(Icons.AutoMirrored.Filled.ArrowBack, size = 48.dp, desc = "Geri") { a.back() }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Yakındakiler", color = p.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Yakındakiler", color = p.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                     Text(if (loading && list.isEmpty()) "Aranıyor…" else "${list.size} ${kind.label.lowercase()} • 6 km", color = p.muted, fontSize = 13.sp)
                 }
                 if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = p.accent)
@@ -424,7 +424,7 @@ fun NearbyScreen(initial: OsmApi.PoiKind) {
             if (selected != null) {
                 Column(Modifier.clip(RoundedCornerShape(18.dp)).background(p.surface).border(1.dp, p.accent.copy(alpha = 0.6f), RoundedCornerShape(18.dp)).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(selected.name, color = p.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(selected.name, color = p.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${Fmt.km(selected.distanceM.toDouble())} uzaklıkta • ${selected.kind}", color = p.muted, fontSize = 13.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         BigButton("Başlat", Icons.Filled.Navigation, Modifier.weight(1.4f), color = Color(0xFF1E8E3E), height = 52.dp) { go(selected) }

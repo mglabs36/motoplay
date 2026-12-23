@@ -21,6 +21,13 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Hesap testleri
+        run: |
+          chmod +x gradlew
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          ./gradlew --no-daemon testDebugUnitTest --tests "com.motoplay.app.LogicTest"
+
       - name: APK derle
         run: |
           chmod +x gradlew
@@ -31,20 +38,22 @@ jobs:
       - name: APK'yi adlandır
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk out/MotoPlay-v3.0.${{ github.run_number }}.apk
+          cp app/build/outputs/apk/release/app-release.apk out/MotoPlay-v4.0.${{ github.run_number }}.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: MotoPlay-apk
           path: out/*.apk
 
+      # Deneme derlemeleri yayımlanmaz: main'e gelen ya da mesajında [yayin] geçen commit yayımlanır
       - name: Release oluştur
+        if: github.ref_name == 'main' || contains(github.event.head_commit.message, '[yayin]')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v3.0.${{ github.run_number }}" out/*.apk \
+          gh release create "v4.0.${{ github.run_number }}" out/*.apk \
             --target "${{ github.sha }}" \
-            --title "MotoPlay v3.0.${{ github.run_number }}" \
+            --title "MotoPlay v4.0.${{ github.run_number }}" \
             --notes "Otomatik derleme (${GITHUB_REF_NAME}). Telefona indirip kurun. Android 7.0 ve üzeri." \
             --latest
 
@@ -67,7 +76,9 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           ./gradlew --no-daemon testDebugUnitTest --tests "com.motoplay.app.ScreenshotTest"
 
-      - name: Ekran görüntülerini 'screenshots' dalına yükle
+      - name: Ekran görüntülerini yükle
+        env:
+          DAL: ${{ github.ref_name == 'v4' && 'screenshots-v4' || 'screenshots' }}
         run: |
           mkdir -p screenshots
           cd screenshots
@@ -75,7 +86,7 @@ jobs:
           git init -q
           git config user.name "github-actions"
           git config user.email "actions@github.com"
-          git checkout -q -b screenshots
+          git checkout -q -b "$DAL"
           git add -A
           git commit -q -m "Ekran görüntüleri ${GITHUB_SHA::7}" --allow-empty
-          git push -f -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" screenshots
+          git push -f -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$DAL"

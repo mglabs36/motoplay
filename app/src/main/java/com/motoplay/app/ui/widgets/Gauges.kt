@@ -75,8 +75,8 @@ private fun speedColor(speed: Float, limit: Int?): Color {
 fun BigNumber(value: String, unit: String?, color: Color, size: TextUnit, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, color = color, fontSize = size, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, lineHeight = size, maxLines = 1)
-        if (unit != null) Text(unit.uppercase(), color = p.muted, fontSize = (size.value * 0.2f).coerceIn(10f, 16f).sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        Text(value, color = color, fontSize = size, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, lineHeight = size, maxLines = 1)
+        if (unit != null) Text(unit, color = p.muted, fontSize = (size.value * 0.22f).coerceIn(12f, 18f).sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -91,77 +91,67 @@ private fun DrawScope.glowArc(color: Color, start: Float, sweep: Float, tl: Offs
     }
 }
 
+/**
+ * Ana gösterge: ince taksimatlı kadran. Hız arttıkça çizgiler yanar, kısa bir ibre ucu konumu gösterir;
+ * ortadaki rakamın üstünden hiçbir şey geçmez.
+ */
 @Composable
 private fun AnalogGauge(speed: Float, max: Int, limit: Int?, modifier: Modifier, compact: Boolean, maxSpeed: Float) {
     val p = LocalPalette.current
     val tm = rememberTextMeasurer()
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val side: Dp = min(maxWidth.value, maxHeight.value * 1.12f).dp
-        val numSize = (side.value * (if (compact) 0.30f else 0.25f)).sp
-        val labelStyle = TextStyle(color = p.muted, fontSize = (side.value * 0.052f).coerceIn(9f, 16f).sp, fontFamily = p.digitFont, fontWeight = FontWeight.SemiBold)
+        val side: Dp = min(maxWidth.value, maxHeight.value * 1.1f).dp
+        val numSize = (side.value * (if (compact) 0.34f else 0.31f)).sp
+        val labelStyle = TextStyle(color = p.muted, fontSize = (side.value * 0.046f).coerceIn(10f, 17f).sp, fontFamily = p.digitFont, fontWeight = FontWeight.SemiBold)
         Canvas(Modifier.size(side)) {
-            val start = 150f; val sweep = 240f
-            val stroke = size.minDimension * (if (compact) 0.07f else 0.045f)
-            val r = size.minDimension / 2 - stroke * 1.6f
+            val start = 140f; val sweep = 260f
             val c = center
-            val tl = Offset(c.x - r, c.y - r); val sz = Size(r * 2, r * 2)
+            val R = size.minDimension / 2 * 0.98f
             val frac = (speed / max).coerceIn(0f, 1f)
-            // zemin halkası
-            drawCircle(Brush.radialGradient(listOf(p.surface2.copy(alpha = 0.0f), p.bg.copy(alpha = 0.55f)), c, r * 1.1f), r * 1.08f, c)
-            drawArc(p.track, start, sweep, false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Round))
-            // kırmızı bölge
-            val redFrom = 0.85f
-            val rr = r - stroke * 1.25f
-            drawArc(p.danger.copy(alpha = 0.85f), start + sweep * redFrom, sweep * (1 - redFrom), false,
-                Offset(c.x - rr, c.y - rr), Size(rr * 2, rr * 2), style = Stroke(stroke * 0.35f))
-            // ilerleme
-            val col = if (limit != null && speed > limit) p.danger else p.accent
-            glowArc(col, start, sweep * frac, tl, sz, stroke, p.glow)
-            drawArc(Brush.sweepGradient(listOf(col.copy(alpha = 0.55f), col, col), c), start, sweep * frac, false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Round))
-            // hız sınırı işareti
-            if (limit != null && limit < max) {
-                val a = start + sweep * limit / max
-                drawLine(Color.White, polar(c, r - stroke, a), polar(c, r + stroke, a), strokeWidth = stroke * 0.3f, cap = StrokeCap.Round)
-            }
-            if (!compact) {
-                // çentikler ve rakamlar
-                val step = if (max <= 160) 10 else 20
-                val n = max / step
-                for (i in 0..n) {
-                    val a = start + sweep * i / n
-                    val major = i % 2 == 0
-                    val r1 = r - stroke * 1.9f
-                    val r2 = r1 - stroke * (if (major) 0.9f else 0.45f)
-                    drawLine(if (i * step >= max * redFrom) p.danger else p.muted.copy(alpha = if (major) 0.9f else 0.5f),
-                        polar(c, r1, a), polar(c, r2, a), strokeWidth = stroke * (if (major) 0.16f else 0.1f), cap = StrokeCap.Round)
-                    if (major) {
-                        val t = (i * step).toString()
-                        val lay = tm.measure(t, labelStyle)
-                        val pos = polar(c, r2 - stroke * 1.25f, a)
-                        drawText(lay, topLeft = Offset(pos.x - lay.size.width / 2f, pos.y - lay.size.height / 2f))
-                    }
+            val over = limit != null && speed > limit
+            val col = if (over) p.danger else p.accent
+            val redFrom = 0.86f
+            // dış ince halka
+            val tl = Offset(c.x - R, c.y - R); val sz = Size(R * 2, R * 2)
+            drawArc(p.track, start, sweep, false, tl, sz, style = Stroke(R * 0.012f))
+            drawArc(p.danger.copy(alpha = 0.8f), start + sweep * redFrom, sweep * (1 - redFrom), false, tl, sz, style = Stroke(R * 0.018f))
+            // taksimat
+            val step = if (max <= 160) 20 else 40
+            val minor = if (compact) 10 else 5
+            val n = max / minor
+            for (i in 0..n) {
+                val v = i * minor
+                val f = i.toFloat() / n
+                val a = start + sweep * f
+                val major = v % step == 0; val mid = v % (step / 2) == 0
+                val r1 = R * 0.955f
+                val len = R * (if (major) 0.15f else if (mid) 0.115f else 0.08f)
+                val lit = f <= frac && frac > 0.002f
+                drawLine(if (lit) col else if (f >= redFrom) p.danger.copy(alpha = 0.45f) else p.track, polar(c, r1, a), polar(c, r1 - len, a),
+                    strokeWidth = R * (if (major) 0.026f else 0.016f), cap = StrokeCap.Butt)
+                if (major && !compact) {
+                    val lay = tm.measure(v.toString(), if (lit) labelStyle.copy(color = p.text) else labelStyle)
+                    val pos = polar(c, R * 0.70f, a)
+                    drawText(lay, topLeft = Offset(pos.x - lay.size.width / 2f, pos.y - lay.size.height / 2f))
                 }
-                // ibre
-                val na = start + sweep * frac
-                rotate(na, c) {
-                    val tip = r - stroke * 0.5f
-                    val needle = Path().apply {
-                        moveTo(c.x + tip, c.y)
-                        lineTo(c.x - stroke * 0.9f, c.y - stroke * 0.32f)
-                        lineTo(c.x - stroke * 0.9f, c.y + stroke * 0.32f)
-                        close()
-                    }
-                    if (p.glow) drawLine(col.copy(alpha = 0.25f), c, Offset(c.x + tip, c.y), strokeWidth = stroke * 0.9f, cap = StrokeCap.Round)
-                    drawPath(needle, col)
-                }
-                drawCircle(p.surface2, stroke * 0.95f, c)
-                drawCircle(col, stroke * 0.95f, c, style = Stroke(stroke * 0.25f))
             }
+            // ibre ucu
+            val a = start + sweep * frac
+            rotate(a, c) {
+                drawPath(Path().apply {
+                    moveTo(c.x + R * 0.995f, c.y); lineTo(c.x + R * 0.77f, c.y - R * 0.022f); lineTo(c.x + R * 0.77f, c.y + R * 0.022f); close()
+                }, p.text)
+            }
+            // hız sınırı ve bu sürüşün en yüksek hızı
+            if (limit != null && limit < max) drawLine(p.text, polar(c, R * 1.0f, start + sweep * limit / max), polar(c, R * 0.94f, start + sweep * limit / max), strokeWidth = R * 0.03f)
+            if (maxSpeed > 0 && !compact) drawCircle(p.muted, R * 0.016f, polar(c, R * 0.775f, start + sweep * (maxSpeed / max).coerceIn(0f, 1f)))
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.offset(y = side * (if (compact) 0.04f else 0.2f))) {
-            BigNumber(speed.roundToInt().toString(), SPEED_UNIT, speedColor(speed, limit), if (compact) numSize else numSize * 0.78f)
-            if (!compact && maxSpeed > 0) Text("MAKS ${maxSpeed.roundToInt()}", color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(speed.roundToInt().toString(), color = speedColor(speed, limit), fontSize = numSize, lineHeight = numSize, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
+            Text(SPEED_UNIT, color = p.muted, fontSize = (side.value * 0.052f).coerceIn(12f, 20f).sp, fontWeight = FontWeight.Medium)
         }
+        if (!compact && maxSpeed > 0) Text("Maks. ${maxSpeed.roundToInt()}", color = p.muted, fontSize = (side.value * 0.044f).coerceIn(12f, 17f).sp, fontWeight = FontWeight.Medium,
+            modifier = Modifier.offset(y = side * 0.36f))
     }
 }
 
@@ -171,12 +161,12 @@ private fun DigitalGauge(speed: Float, max: Int, limit: Int?, modifier: Modifier
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val numSize = min(maxWidth.value * 0.32f, maxHeight.value * (if (compact) 0.5f else 0.42f)).sp
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(speed.roundToInt().toString(), color = speedColor(speed, limit), fontSize = numSize, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, lineHeight = numSize)
-            Text(SPEED_UNIT.uppercase(), color = p.muted, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            Text(speed.roundToInt().toString(), color = speedColor(speed, limit), fontSize = numSize, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, lineHeight = numSize)
+            Text(SPEED_UNIT, color = p.muted, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             if (!compact) {
                 Spacer(Modifier.height(10.dp))
                 SegmentBar(speed / max, limit?.let { it.toFloat() / max }, Modifier.fillMaxWidth(0.86f).height(14.dp), 30)
-                if (maxSpeed > 0) Text("MAKS ${maxSpeed.roundToInt()}", color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                if (maxSpeed > 0) Text("Maks. ${maxSpeed.roundToInt()}", color = p.muted, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
             }
         }
     }
@@ -213,8 +203,8 @@ private fun BarGauge(speed: Float, max: Int, limit: Int?, modifier: Modifier, co
         val numSize = min(maxWidth.value * 0.3f, maxHeight.value * 0.42f).sp
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
             Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text(speed.roundToInt().toString(), color = speedColor(speed, limit), fontSize = numSize, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, lineHeight = numSize)
-                Text(" " + SPEED_UNIT.uppercase(), color = p.muted, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
+                Text(speed.roundToInt().toString(), color = speedColor(speed, limit), fontSize = numSize, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, lineHeight = numSize)
+                Text(" " + SPEED_UNIT.uppercase(), color = p.muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 10.dp))
             }
             Canvas(Modifier.fillMaxWidth().height(if (compact) 20.dp else 40.dp)) {
                 val n = 26
@@ -238,86 +228,46 @@ private fun BarGauge(speed: Float, max: Int, limit: Int?, modifier: Modifier, co
     }
 }
 
-/** Yatış açısı göstergesi: renkli bölgeli yarım ölçek + yatan motor silüeti. */
+/** Yatış açısı: simetrik taksimat, ortadan açılan yay ve altta büyük değer. */
 @Composable
 fun LeanGauge(lean: Float, maxLeft: Float, maxRight: Float, modifier: Modifier = Modifier, showBike: Boolean = true) {
     val p = LocalPalette.current
     val tm = rememberTextMeasurer()
     val anim by animateFloatAsState(lean, spring(stiffness = 220f), label = "lean")
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val numSize = (min(maxWidth.value, maxHeight.value * 1.6f) * 0.15f).sp
-        val ls = TextStyle(color = p.muted, fontSize = 11.sp, fontFamily = p.digitFont, fontWeight = FontWeight.SemiBold)
+        val r0 = min(maxWidth.value * 0.5f, maxHeight.value * 0.92f)
+        val numSize = (r0 * 0.42f).sp
+        val ls = TextStyle(color = p.muted, fontSize = (r0 * 0.075f).coerceIn(10f, 15f).sp, fontFamily = p.digitFont, fontWeight = FontWeight.SemiBold)
         Canvas(Modifier.fillMaxSize()) {
-            val r = min(size.width / 2f, size.height * 0.86f) * 0.9f
-            val c = Offset(size.width / 2, size.height * 0.9f)
-            val stroke = r * 0.075f
-            val tl = Offset(c.x - r, c.y - r)
-            val sz = Size(r * 2, r * 2)
-            fun angleFor(d: Float) = 270f + d.coerceIn(-70f, 70f) * (90f / 70f)
-            // bölgeler
-            val zones = listOf(0f to 30f to p.good, 30f to 45f to p.warn, 45f to 70f to p.danger)
-            for ((range, col) in zones) {
-                val (a, b) = range
-                drawArc(col.copy(alpha = 0.22f), angleFor(a), angleFor(b) - angleFor(a), false, tl, sz, style = Stroke(stroke))
-                drawArc(col.copy(alpha = 0.22f), angleFor(-b), angleFor(-a) - angleFor(-b), false, tl, sz, style = Stroke(stroke))
-            }
-            val col = when { abs(anim) > 45 -> p.danger; abs(anim) > 30 -> p.warn; else -> p.accent }
-            glowArc(col, minOf(270f, angleFor(anim)), abs(angleFor(anim) - 270f), tl, sz, stroke, p.glow)
-            drawArc(col, 270f, angleFor(anim) - 270f, false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Butt))
-            for (d in listOf(-60, -45, -30, -15, 0, 15, 30, 45, 60)) {
-                val a = angleFor(d.toFloat())
-                val r1 = r - stroke * 1.1f; val r2 = r1 - stroke * (if (d % 30 == 0) 0.9f else 0.5f)
-                drawLine(p.muted, polar(c, r1, a), polar(c, r2, a), strokeWidth = stroke * 0.16f)
-                if (d % 30 == 0 && d != 0) {
+            val R = r0.dp.toPx() * 0.97f
+            val c = Offset(size.width / 2, size.height * 0.5f + R * 0.5f)
+            fun ang(d: Float) = 270f + d.coerceIn(-60f, 60f) * 1.35f
+            val tl = Offset(c.x - R, c.y - R); val sz = Size(R * 2, R * 2)
+            val mag = abs(anim)
+            val col = when { mag > 45 -> p.danger; mag > 35 -> p.warn; else -> p.accent }
+            drawArc(p.track, ang(-60f), ang(60f) - ang(-60f), false, tl, sz, style = Stroke(R * 0.012f))
+            for (d in -60..60 step 3) {
+                val a = ang(d.toFloat())
+                val major = d % 15 == 0
+                val lit = if (anim >= 0) d in 0..anim.roundToInt() else d in anim.roundToInt()..0
+                val zone = when { abs(d) > 45 -> p.danger.copy(alpha = 0.45f); abs(d) > 35 -> p.warn.copy(alpha = 0.4f); else -> p.track }
+                drawLine(if (lit && mag > 1f) col else zone, polar(c, R * 0.955f, a), polar(c, R * (if (major) 0.82f else 0.87f), a), strokeWidth = R * (if (major) 0.022f else 0.014f))
+                if (major && d % 30 == 0) {
                     val lay = tm.measure("${abs(d)}", ls)
-                    val pos = polar(c, r2 - stroke * 1.2f, a)
+                    val pos = polar(c, R * 0.73f, a)
                     drawText(lay, topLeft = Offset(pos.x - lay.size.width / 2f, pos.y - lay.size.height / 2f))
                 }
             }
-            // maks işaretleri (üçgen)
-            listOf(-maxLeft, maxRight).forEach { m ->
-                if (abs(m) > 1f) rotate(angleFor(m), c) {
-                    val tip = Offset(c.x + r + stroke * 0.7f, c.y)
-                    val tri = Path().apply {
-                        moveTo(tip.x, tip.y); lineTo(tip.x + stroke * 0.9f, tip.y - stroke * 0.5f); lineTo(tip.x + stroke * 0.9f, tip.y + stroke * 0.5f); close()
-                    }
-                    drawPath(tri, p.accent2)
-                }
+            listOf(-maxLeft, maxRight).forEach { m -> if (abs(m) > 1f) drawCircle(p.text, R * 0.016f, polar(c, R * 0.795f, ang(m))) }
+            rotate(ang(anim), c) {
+                drawPath(Path().apply { moveTo(c.x + R * 0.995f, c.y); lineTo(c.x + R * 0.80f, c.y - R * 0.022f); lineTo(c.x + R * 0.80f, c.y + R * 0.022f); close() }, p.text)
             }
-            if (showBike) rotate(anim, c) { drawBikeRear(c, r * 0.58f, p.text, p.accent) }
         }
-        Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("${abs(anim).roundToInt()}°", color = p.text, fontSize = numSize, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, lineHeight = numSize)
-            Text(if (anim < -1) "◀ SOL" else if (anim > 1) "SAĞ ▶" else "DİK", color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        Column(Modifier.offset(y = (r0 * 0.14f).dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("${abs(anim).roundToInt()}°", color = p.text, fontSize = numSize, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, lineHeight = numSize)
+            Text(if (anim < -1) "Sol" else if (anim > 1) "Sağ" else "Dik", color = p.muted, fontSize = 15.sp, fontWeight = FontWeight.Medium)
         }
     }
-}
-
-/** Arkadan görünen motosiklet + sürücü silüeti. */
-private fun DrawScope.drawBikeRear(base: Offset, h: Float, body: Color, light: Color) {
-    val w = h * 0.36f
-    drawRoundRect(body.copy(alpha = 0.85f), Offset(base.x - w * 0.2f, base.y - h * 0.3f), Size(w * 0.4f, h * 0.3f), CornerRadius(w * 0.2f))
-    val tail = Path().apply {
-        moveTo(base.x - w * 0.55f, base.y - h * 0.36f)
-        quadraticTo(base.x, base.y - h * 0.3f, base.x + w * 0.55f, base.y - h * 0.36f)
-        lineTo(base.x + w * 0.36f, base.y - h * 0.62f)
-        lineTo(base.x - w * 0.36f, base.y - h * 0.62f)
-        close()
-    }
-    drawPath(tail, body)
-    drawRoundRect(light, Offset(base.x - w * 0.3f, base.y - h * 0.47f), Size(w * 0.6f, h * 0.055f), CornerRadius(h * 0.03f))
-    drawRoundRect(light.copy(alpha = 0.3f), Offset(base.x - w * 0.36f, base.y - h * 0.49f), Size(w * 0.72f, h * 0.095f), CornerRadius(h * 0.05f))
-    val torso = Path().apply {
-        moveTo(base.x - w * 0.46f, base.y - h * 0.62f)
-        lineTo(base.x + w * 0.46f, base.y - h * 0.62f)
-        lineTo(base.x + w * 0.38f, base.y - h * 0.9f)
-        lineTo(base.x - w * 0.38f, base.y - h * 0.9f)
-        close()
-    }
-    drawPath(torso, body)
-    drawCircle(body, w * 0.3f, Offset(base.x, base.y - h * 1.0f))
-    drawRoundRect(light.copy(alpha = 0.5f), Offset(base.x - w * 0.22f, base.y - h * 1.03f), Size(w * 0.44f, w * 0.12f), CornerRadius(w * 0.06f))
-    drawLine(body, Offset(base.x - w * 1.0f, base.y - h * 0.7f), Offset(base.x + w * 1.0f, base.y - h * 0.7f), strokeWidth = h * 0.04f, cap = StrokeCap.Round)
 }
 
 /** G-kuvveti çemberi (sürtünme çemberi). */
@@ -325,7 +275,7 @@ private fun DrawScope.drawBikeRear(base: Offset, h: Float, body: Color, light: C
 fun GForceCircle(gLat: Float, gLong: Float, trail: List<Pair<Float, Float>>, maxG: Float = 1.2f, modifier: Modifier = Modifier, labels: Boolean = true) {
     val p = LocalPalette.current
     val tm = rememberTextMeasurer()
-    val ls = remember(p) { TextStyle(color = p.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+    val ls = remember(p) { TextStyle(color = p.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
     Canvas(modifier) {
         val r = size.minDimension / 2 * 0.86f
         val c = center
@@ -368,7 +318,7 @@ fun CompassRose(heading: Float, modifier: Modifier = Modifier) {
                 drawLine(if (i == 0) p.danger else p.muted, polar(center, r * 0.97f, a), polar(center, r2, a), strokeWidth = r * (if (major) 0.04f else 0.012f))
             }
             listOf("K" to -90f, "D" to 0f, "G" to 90f, "B" to 180f).forEach { (t, a) ->
-                val lay = tm.measure(t, TextStyle(color = if (t == "K") p.danger else p.text, fontSize = 14.sp, fontWeight = FontWeight.Bold))
+                val lay = tm.measure(t, TextStyle(color = if (t == "K") p.danger else p.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold))
                 val pos = polar(center, r * 0.62f, a)
                 drawText(lay, topLeft = Offset(pos.x - lay.size.width / 2f, pos.y - lay.size.height / 2f))
             }

@@ -45,12 +45,12 @@ import kotlin.math.roundToInt
 @Composable
 private fun BigVal(value: String, unit: String?, color: Color? = null, size: TextUnit = 40.sp, sub: String? = null) {
     val p = LocalPalette.current
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, color = color ?: p.text, fontSize = size, lineHeight = size, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, maxLines = 1)
-            if (unit != null) Text(" " + unit.uppercase(), color = p.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 5.dp))
+            Text(value, color = color ?: p.text, fontSize = size, lineHeight = size, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, maxLines = 1)
+            if (unit != null) Text(unit, color = p.muted, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 5.dp, bottom = 4.dp))
         }
-        if (sub != null) Text(sub, color = p.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (sub != null) Text(sub, color = p.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -86,13 +86,13 @@ internal fun SpeedGraphCard(w: Int, h: Int, modifier: Modifier) {
         Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CardLabel("Hız • 2 dk", Icons.Filled.ShowChart, Modifier.weight(1f))
-                Text("${(t.speed.lastOrNull() ?: 0f).roundToInt()} km/sa", color = p.text, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, fontSize = 18.sp)
+                Text("${(t.speed.lastOrNull() ?: 0f).roundToInt()} km/sa", color = p.text, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, fontSize = 18.sp)
             }
             Spacer(Modifier.height(6.dp))
             LineChart(t.speed, Modifier.fillMaxWidth().weight(1f), p.accent, minV = 0f, maxV = max(60f, (t.speed.maxOrNull() ?: 0f) * 1.1f))
             if (h >= 2 || w >= 4) Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Maks ${(t.speed.maxOrNull() ?: 0f).roundToInt()}", color = p.muted, fontSize = 12.sp)
-                Text("Ort ${if (t.speed.isEmpty()) 0 else t.speed.average().roundToInt()}", color = p.muted, fontSize = 12.sp)
+                Text("Maks ${(t.speed.maxOrNull() ?: 0f).roundToInt()}", color = p.muted, fontSize = 13.sp)
+                Text("Ort ${if (t.speed.isEmpty()) 0 else t.speed.average().roundToInt()}", color = p.muted, fontSize = 13.sp)
             }
         }
     }
@@ -107,13 +107,13 @@ internal fun LeanGraphCard(w: Int, h: Int, modifier: Modifier) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CardLabel("Yatış • 2 dk", Icons.Filled.StackedLineChart, Modifier.weight(1f))
                 val l = t.lean.lastOrNull() ?: 0f
-                Text("${if (l < -1) "SOL " else if (l > 1) "SAĞ " else ""}${abs(l).roundToInt()}°", color = p.text, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, fontSize = 18.sp)
+                Text("${if (l < -1) "Sol " else if (l > 1) "Sağ " else ""}${abs(l).roundToInt()}°", color = p.text, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, fontSize = 18.sp)
             }
             Spacer(Modifier.height(6.dp))
             LineChart(t.lean, Modifier.fillMaxWidth().weight(1f), p.warn, minV = -55f, maxV = 55f, zeroLine = true)
             if (h >= 2) Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Sol maks ${abs(t.lean.minOrNull() ?: 0f).roundToInt()}°", color = p.muted, fontSize = 12.sp)
-                Text("Sağ maks ${(t.lean.maxOrNull() ?: 0f).roundToInt()}°", color = p.muted, fontSize = 12.sp)
+                Text("Sol maks ${abs(t.lean.minOrNull() ?: 0f).roundToInt()}°", color = p.muted, fontSize = 13.sp)
+                Text("Sağ maks ${(t.lean.maxOrNull() ?: 0f).roundToInt()}°", color = p.muted, fontSize = 13.sp)
             }
         }
     }
@@ -154,14 +154,14 @@ internal fun ElevationCard(w: Int, h: Int, modifier: Modifier) {
         Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CardLabel("Rakım", Icons.Filled.Landscape, Modifier.weight(1f))
-                Text("${s.altitudeM.roundToInt()} m", color = p.text, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, fontSize = 18.sp)
+                Text("${s.altitudeM.roundToInt()} m", color = p.text, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, fontSize = 18.sp)
             }
             Spacer(Modifier.height(6.dp))
             val alts = t.alt.filter { it != 0f }
             LineChart(alts, Modifier.fillMaxWidth().weight(1f), Color(0xFF8BC34A))
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("▲ ${t.climbM.roundToInt()} m", color = p.good, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text("▼ ${t.descentM.roundToInt()} m", color = p.warn, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("▲ ${t.climbM.roundToInt()} m", color = p.good, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("▼ ${t.descentM.roundToInt()} m", color = p.warn, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -190,7 +190,7 @@ internal fun TempCard(w: Int, modifier: Modifier) {
             Column(Modifier.weight(1f)) {
                 CardLabel("Sıcaklık", null)
                 BigVal(wx?.let { "${it.tempC.roundToInt()}°" } ?: "--", null, size = if (w >= 2) 42.sp else 34.sp)
-                if (w >= 2 && wx != null) Text("Hissedilen ${wx.feelsC.roundToInt()}° • nem %${wx.humidity}", color = p.muted, fontSize = 12.sp)
+                if (w >= 2 && wx != null) Text("Hissedilen ${wx.feelsC.roundToInt()}° • nem %${wx.humidity}", color = p.muted, fontSize = 13.sp)
             }
         }
     }
@@ -228,7 +228,7 @@ internal fun WindCard(small: Boolean, modifier: Modifier) {
             if (!small && wx != null) {
                 val rel = ((wx.windDir - s.bearing + 360f) % 360f)
                 val txt = when { rel < 45 || rel > 315 -> "Önden"; rel < 135 -> "Sağdan"; rel < 225 -> "Arkadan"; else -> "Soldan" }
-                Text("$txt • esinti ${wx.gustKmh.roundToInt()}", color = if (wx.gustKmh > 45) p.warn else p.muted, fontSize = 12.sp)
+                Text("$txt • esinti ${wx.gustKmh.roundToInt()}", color = if (wx.gustKmh > 45) p.warn else p.muted, fontSize = 13.sp)
             }
         }
     }
@@ -254,7 +254,7 @@ internal fun HeadingTapeCard(modifier: Modifier) {
                         drawLine(if (major) p.text else p.muted, Offset(x, size.height * 0.55f), Offset(x, size.height * (if (major) 0.95f else 0.8f)), strokeWidth = if (major) 3f else 1.5f)
                         if (major) {
                             val label = when (n) { 0 -> "K"; 90 -> "D"; 180 -> "G"; 270 -> "B"; else -> n.toString() }
-                            val lay = tm.measure(label, TextStyle(color = if (n % 90 == 0) p.accent else p.text, fontSize = if (n % 90 == 0) 20.sp else 14.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont))
+                            val lay = tm.measure(label, TextStyle(color = if (n % 90 == 0) p.accent else p.text, fontSize = if (n % 90 == 0) 20.sp else 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont))
                             drawText(lay, topLeft = Offset(x - lay.size.width / 2f, size.height * 0.5f - lay.size.height - 2f))
                         }
                         d += 5
@@ -278,13 +278,13 @@ internal fun NextTurnCard(small: Boolean, modifier: Modifier) {
             androidx.compose.material3.Icon(Icons.Filled.Navigation, null, tint = p.muted, modifier = Modifier.size(34.dp))
             Text(if (small) "Rota yok" else "Rota yok • dokun ve hedef seç", color = p.muted, fontSize = 13.sp)
         } else if (small) Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            ManeuverArrow(g.type, g.modifier, g.exit, 56.dp, p.accent)
-            Text(NavText.distText(g.distToStepM), color = p.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
+            ManeuverArrow(g.type, g.modifier, g.exit, 56.dp, p.text)
+            Text(NavText.distText(g.distToStepM), color = p.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
         } else Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            ManeuverArrow(g.type, g.modifier, g.exit, 84.dp, p.accent)
+            ManeuverArrow(g.type, g.modifier, g.exit, 84.dp, p.text)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(NavText.distText(g.distToStepM), color = p.text, fontSize = 34.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
+                Text(NavText.distText(g.distToStepM), color = p.text, fontSize = 34.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
                 Text(g.instruction, color = p.text, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (g.street.isNotBlank()) Text(g.street, color = p.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -299,7 +299,7 @@ internal fun CornersCard(w: Int, modifier: Modifier) {
     MotoCard(modifier) {
         Column(Modifier.fillMaxSize()) {
             CardLabel("Viraj", Icons.Filled.TurnSlightRight)
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.BottomStart) {
                 val km = s.distanceM / 1000.0
                 BigVal(s.corners.toString(), null, sub = if (w >= 2 && km > 1) "%.1f viraj/km".format(s.corners / km) else if (!s.recording) "kayıt kapalı" else "bu sürüş")
             }
@@ -315,7 +315,7 @@ internal fun TodayCard(w: Int, modifier: Modifier) {
     MotoCard(modifier, onClick = { a.open(Screen.Stats) }) {
         Column(Modifier.fillMaxSize()) {
             CardLabel("Bugün", Icons.Filled.Today)
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.BottomStart) {
                 BigVal(if (km < 10) "%.1f".format(km) else km.roundToInt().toString(), "km",
                     sub = if (w >= 2) "${min / 60} sa ${min % 60} dk sürüş" else "${min} dk")
             }
@@ -331,7 +331,7 @@ internal fun RangeGaugeCard(small: Boolean, modifier: Modifier) {
     val p = LocalPalette.current
     val a = LocalActions.current
     val stats = remember(fuel) { Calc.fuel(fuel) }
-    val odo = Store.odometerKm(if (s.recording) s.distanceM else 0.0)
+    val odo = Store.odometerKm()
     val range = Calc.rangeKm(st.tankLiters, stats, odo)
     val full = st.tankLiters * 100f / (stats.avgL100 ?: 5f)
     val f = range?.let { (it / full).coerceIn(0f, 1f) } ?: 0f
@@ -346,7 +346,7 @@ internal fun RangeGaugeCard(small: Boolean, modifier: Modifier) {
                 drawArc(p.track, st0, sw, false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Round))
                 drawArc(Brush.sweepGradient(listOf(p.danger, p.warn, p.good, p.good), center), st0, sw * f, false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Round))
                 if (!small) listOf("E" to st0, "F" to st0 + sw).forEach { (t, ang) ->
-                    val lay = tm.measure(t, TextStyle(color = p.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold))
+                    val lay = tm.measure(t, TextStyle(color = p.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
                     val pt = Offset(center.x + kotlin.math.cos(Math.toRadians(ang.toDouble())).toFloat() * (r - stroke * 1.6f),
                         center.y + kotlin.math.sin(Math.toRadians(ang.toDouble())).toFloat() * (r - stroke * 1.6f))
                     drawText(lay, topLeft = Offset(pt.x - lay.size.width / 2, pt.y - lay.size.height / 2))
@@ -356,7 +356,7 @@ internal fun RangeGaugeCard(small: Boolean, modifier: Modifier) {
             }
             Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
                 BigVal(range?.roundToInt()?.toString() ?: "--", "km", if (range != null && range < 40) p.warn else null, if (small) 22.sp else 32.sp)
-                if (!small) Text(if (range == null) "Yakıt kaydı ekle" else "menzil", color = p.muted, fontSize = 12.sp)
+                if (!small) Text(if (range == null) "Yakıt kaydı ekle" else "menzil", color = p.muted, fontSize = 13.sp)
             }
             androidx.compose.material3.Icon(Icons.Filled.LocalGasStation, null, tint = p.accent, modifier = Modifier.align(Alignment.TopStart).size(18.dp))
         }
@@ -387,7 +387,7 @@ internal fun GroupCard(w: Int, h: Int, modifier: Modifier) {
                 g.members.take(rows).forEach { m ->
                     val d = if (!s.lat.isNaN()) Geo.distanceM(s.lat, s.lon, m.lat, m.lon).toDouble() else null
                     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(m.name, color = if (m.stale) p.muted else p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(m.name, color = if (m.stale) p.muted else p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text((d?.let { com.motoplay.app.util.Fmt.km(it) } ?: "") + " • ${m.speed.roundToInt()} km/sa",
                             color = if (d != null && d > 3000 || m.stale) p.warn else p.muted, fontSize = 13.sp)
                     }

@@ -212,13 +212,13 @@ fun MaintenanceScreen() {
                 odoText.replace(',', '.').toDoubleOrNull()?.let { Store.setOdometer(it); ctx.toast("Kilometre güncellendi") }
             }
         }
-        Text("Km sayacı, girdiğin değerin üzerine GPS ile ölçülen sürüşleri ekler.", color = p.muted, fontSize = 12.sp)
+        Text("Km sayacı, girdiğin değerin üzerine GPS ile ölçülen sürüşleri ekler.", color = p.muted, fontSize = 13.sp)
         maint.map { Calc.maint(it, odo) }.sortedByDescending { if (it.never) -1f else it.progress }.forEach { ms ->
             val col = when { ms.due -> p.danger; ms.soon -> p.accent2; else -> p.good }
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.surface).padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(ms.item.name, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text(ms.item.name, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                         val every = listOfNotNull(
                             ms.item.intervalKm.takeIf { it > 0 }?.let { "$it km" }, ms.item.intervalDays.takeIf { it > 0 }?.let { "$it gün" }
                         ).joinToString(" / ")
@@ -231,7 +231,7 @@ fun MaintenanceScreen() {
                             color = if (ms.due) p.danger else p.muted, fontSize = 13.sp
                         )
                     }
-                    BigButton("Yapıldı", Icons.Filled.Done, height = 48.dp, filled = ms.due || ms.never) {
+                    BigButton("Yapıldı", Icons.Filled.Done, height = 46.dp, filled = false) {
                         Store.setMaint(maint.map { if (it.id == ms.item.id) it.copy(lastKm = odo, lastTime = System.currentTimeMillis()) else it })
                     }
                     IconButton(onClick = { Store.setMaint(maint.filter { it.id != ms.item.id }) }) { Icon(Icons.Filled.Delete, "Sil", tint = p.muted) }
@@ -271,7 +271,8 @@ fun EmergencyScreen() {
     var confirm by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf(st.sosMessage) }
     ScreenScaffold("Acil durum", onBack = a.back) {
-        BigButton("ACİL SMS GÖNDER", Icons.Filled.Warning, Modifier.fillMaxWidth(), color = p.danger, height = 80.dp) { confirm = true }
+        BigButton("Acil SMS gönder", Icons.Filled.Warning, Modifier.fillMaxWidth(), color = p.danger, height = 80.dp) { confirm = true }
+        SosStatusList()
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BigButton("112'yi ara", Icons.Filled.Call, Modifier.weight(1f), color = p.danger, filled = false) {
                 ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112")))
@@ -288,6 +289,10 @@ fun EmergencyScreen() {
             }
             SliderRow("Darbe eşiği", st.crashG, 3f..8f, 0, { "%.1f g".format(it) }) { v -> Store.updateSettings { it.copy(crashG = (v * 2).roundToInt() / 2f) } }
             SliderRow("İptal için geri sayım", st.crashCountdownSec.toFloat(), 10f..90f, 0, { "${it.roundToInt()} sn" }) { v -> Store.updateSettings { it.copy(crashCountdownSec = v.roundToInt()) } }
+            SwitchRow("SMS'ten sonra otomatik ara", "Geri sayım bitince ilk acil kişi hoparlörden aranır. 112 kendiliğinden aranmaz.", st.autoCall, Icons.Filled.Call) { v ->
+                if (v && !ctx.has(Manifest.permission.CALL_PHONE)) { ctx.toast("Önce İzinler'den Telefon izni ver"); a.open(Screen.Permissions) } else Store.updateSettings { it.copy(autoCall = v) }
+            }
+            SettingRow("Kaza anı kayıtları", "Düşmeden önceki 60 saniyenin verisi", Icons.Filled.VerifiedUser, onClick = { a.open(Screen.Incidents) })
             SettingRow("Alarmı test et", "Geri sayımı gösterir, SMS gönderilmez", Icons.Filled.PlayArrow, onClick = { RideRepo.send(RideRepo.Command.TestCrash) })
         }
         MotoTextField(msg, { msg = it; Store.updateSettings { s2 -> s2.copy(sosMessage = it) } }, "Acil mesaj metni (sonuna konum linki eklenir)", singleLine = false)
@@ -303,7 +308,7 @@ fun EmergencyScreen() {
     if (confirm) AlertDialog(onDismissRequest = { confirm = false },
         title = { Text("Acil SMS gönderilsin mi?") },
         text = { Text("${st.emergencyContacts.size} kişiye konumunla birlikte mesaj gidecek.") },
-        confirmButton = { TextButton(onClick = { RideRepo.send(RideRepo.Command.SendSosNow); confirm = false }) { Text("GÖNDER", color = p.danger) } },
+        confirmButton = { TextButton(onClick = { com.motoplay.app.ride.Sos.send(ctx); confirm = false }) { Text("GÖNDER", color = p.danger) } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Vazgeç") } })
 }
 
@@ -359,7 +364,7 @@ fun ThemesScreen() {
                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(Icons.Filled.AddCircle, null, tint = p.accent, modifier = Modifier.size(36.dp))
-                Text("Sıfırdan tema", color = p.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Sıfırdan tema", color = p.accent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             }
             st.customThemes.forEach { ct ->
                 val pal = Palettes.fromCustom(ct)
@@ -387,7 +392,7 @@ fun ThemesScreen() {
         SectionTitle("VURGU RENGİ")
         FlowRowCompat(spacing = 10.dp) {
             Box(Modifier.size(52.dp).clip(CircleShape).background(p.surface2).border(if (st.accentArgb == 0L) 3.dp else 0.dp, p.text, CircleShape)
-                .clickable { Store.updateSettings { it.copy(accentArgb = 0L) } }, contentAlignment = Alignment.Center) { Text("Tema", color = p.text, fontSize = 11.sp) }
+                .clickable { Store.updateSettings { it.copy(accentArgb = 0L) } }, contentAlignment = Alignment.Center) { Text("Tema", color = p.text, fontSize = 13.sp) }
             Palettes.accents.forEach { c ->
                 Box(Modifier.size(52.dp).clip(CircleShape).background(Color(c.toInt())).border(if (st.accentArgb == c) 3.dp else 0.dp, p.text, CircleShape)
                     .clickable { Store.updateSettings { it.copy(accentArgb = c) } })
@@ -412,7 +417,7 @@ fun ThemesScreen() {
         SliderRow("Kaydırma hassasiyeti", st.swipeSensitivity, 0f..1f, 0, { if (it > 0.66f) "Yüksek" else if (it > 0.33f) "Orta" else "Düşük" }) { v ->
             Store.updateSettings { it.copy(swipeSensitivity = v) }
         }
-        Text("Eldivenle kullanırken yüksek hassasiyet kısa bir kaydırmayla sayfa değiştirir.", color = p.muted, fontSize = 12.sp)
+        Text("Eldivenle kullanırken yüksek hassasiyet kısa bir kaydırmayla sayfa değiştirir.", color = p.muted, fontSize = 13.sp)
         SectionTitle("ARKA PLAN")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BigButton("Fotoğraf seç", Icons.Filled.Image, Modifier.weight(1f), filled = false, height = 56.dp) {
@@ -448,7 +453,7 @@ private fun ThemePreview(pal: MotoPalette, selected: Boolean, onClick: () -> Uni
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(Modifier.size(56.dp).clip(RoundedCornerShape((pal.radius / 2.6f).dp)).background(pal.surface), contentAlignment = Alignment.Center) {
-                Text("88", color = pal.text, fontWeight = FontWeight.Black, fontSize = 24.sp, fontFamily = pal.digitFont)
+                Text("88", color = pal.text, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, fontFamily = pal.digitFont)
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(56.dp, 25.dp).clip(RoundedCornerShape(8.dp)).background(pal.accent))
@@ -456,7 +461,7 @@ private fun ThemePreview(pal: MotoPalette, selected: Boolean, onClick: () -> Uni
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text(pal.name, color = pal.text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Text(pal.name, color = pal.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
     }
 }
 
@@ -537,12 +542,12 @@ fun SettingsScreen() {
     var btList by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     ScreenScaffold("Ayarlar", onBack = a.back) {
         // Profil kartı
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(p.accent.copy(alpha = 0.22f), p.surface)))
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.surface)
             .border(1.dp, p.stroke, RoundedCornerShape(22.dp)).clickable { a.open(Screen.Bike) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.motoplay_logo), null, contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(st.bikeName, color = p.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                Text(st.bikeName, color = p.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                 Text(listOf(st.bikeModel, st.bikeYear).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { "Motor bilgilerini ekle" } +
                     "  •  %.0f km".format(Store.odometerKm()), color = p.muted, fontSize = 14.sp)
             }
@@ -560,6 +565,10 @@ fun SettingsScreen() {
             SwitchRow("Hız sınırı uyarısı", "İnternet gerekir", st.speedLimitAlerts, Icons.Filled.Block) { v -> Store.updateSettings { it.copy(speedLimitAlerts = v) } }
             if (st.speedLimitAlerts) SliderRow("Uyarı toleransı", st.speedTolerance.toFloat(), 0f..20f, 0, { "+${it.roundToInt()} km/sa" }) { v -> Store.updateSettings { it.copy(speedTolerance = v.roundToInt()) } }
             SwitchRow("Hız kamerası uyarısı", "Yaklaşınca sesli ve görsel uyarı", st.cameraAlerts, Icons.Filled.CameraAlt) { v -> Store.updateSettings { it.copy(cameraAlerts = v) } }
+            SwitchRow("Yalnız gidiş yönündeki kameralar", "Yan yoldaki ve arkada kalan kameralar için uyarmaz", st.cameraDirection, Icons.Filled.Explore) { v -> Store.updateSettings { it.copy(cameraDirection = v) } }
+            SwitchRow("Yan rüzgar ve buzlanma uyarısı", "Gidiş yönüne göre hesaplanır", st.roadAlerts, Icons.Filled.AcUnit) { v -> Store.updateSettings { it.copy(roadAlerts = v) } }
+            SwitchRow("Rota üstü hava uyarısı", "Varacağın saatte yağmur, kar ya da fırtına varsa söyler", st.routeWxAlerts, Icons.Filled.Route) { v -> Store.updateSettings { it.copy(routeWxAlerts = v) } }
+            SettingRow("Çevrimdışı harita ve kameralar", null, Icons.Filled.DownloadForOffline, onClick = { a.open(Screen.Offline) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
             SwitchRow("Yağmur uyarısı", "Sürüşteyken 2 saat içinde yağmur bekleniyorsa", st.rainAlerts, Icons.Filled.Umbrella) { v -> Store.updateSettings { it.copy(rainAlerts = v) } }
             SwitchRow("Keskin viraj uyarısı", "Navigasyon açıkken, 35 km/sa üstünde önceden sesli uyarı", st.curveAlerts, Icons.Filled.TurnSlightRight) { v -> Store.updateSettings { it.copy(curveAlerts = v) } }
         }
@@ -572,6 +581,7 @@ fun SettingsScreen() {
                 if (v == 0) com.motoplay.app.OrientState.unlock() else Store.updateSettings { it.copy(orientationLock = v) }
             }
             SwitchRow("Döndürünce kilit önerisi", "Ekran dönünce kısa süre \"Bu yönde kilitle\" düğmesi göster", st.rotationHint, Icons.Filled.ScreenRotation) { v -> Store.updateSettings { it.copy(rotationHint = v) } }
+            SwitchRow("Küçük pencere", "Kayıt ya da navigasyon sürerken başka uygulamaya geçince hız ve dönüş köşede kalır", st.pip, Icons.Filled.PictureInPicture) { v -> Store.updateSettings { it.copy(pip = v) } }
             SwitchRow("Ekranı açık tut", null, st.keepScreenOn, Icons.Filled.LightMode) { v -> Store.updateSettings { it.copy(keepScreenOn = v) } }
             SwitchRow("Güneş modu", "Parlaklığı en yükseğe çıkarır", st.sunMode, Icons.Filled.WbSunny) { v -> Store.updateSettings { it.copy(sunMode = v) } }
             SwitchRow("Dokunsal titreşim", "Düğmelere basınca hafif titreşim", st.haptics, Icons.Filled.Vibration) { v -> Store.updateSettings { it.copy(haptics = v) } }
@@ -607,7 +617,20 @@ fun SettingsScreen() {
                 }
             }
         }
+        SettingsGroup("Akıllı saat", footer = "Uyarılar bildirim olarak gönderilir. Zepp ya da saatinin uygulamasında MotoPlay bildirimlerine izin ver; saat titreyerek gösterir.") {
+            SwitchRow("Uyarıları saate gönder", "Dönüş, hız kamerası, yol koşulu ve hararet", st.watchAlerts, Icons.Filled.Watch) { v ->
+                Store.updateSettings { it.copy(watchAlerts = v) }
+                if (v) com.motoplay.app.ride.WatchAlerts.show(ctx, "MotoPlay", "Saat uyarıları açık")
+            }
+        }
+        SettingsGroup("Motor") {
+            SettingRow("Garaj", "Birden fazla motor", Icons.Filled.Garage, onClick = { a.open(Screen.Garage) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
+            SettingRow("Motor verisi (OBD)", st.obdName ?: "Adaptör seçilmedi", Icons.Filled.Bluetooth, onClick = { a.open(Screen.Obd) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
+            SettingRow("Yol kamerası", null, Icons.Filled.Videocam, onClick = { a.open(Screen.Cam) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
+            SwitchRow("Bakım ve belge hatırlatmaları", "Uygulama kapalıyken de bildirim gelir", st.bgReminders, Icons.Filled.NotificationsActive) { v -> Store.updateSettings { it.copy(bgReminders = v) } }
+        }
         SettingsGroup("Diğer") {
+            SettingRow("Güncellemeler", null, Icons.Filled.SystemUpdate, onClick = { a.open(Screen.Update) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
             SettingRow("Bildirimler", "${st.notifApps.size} uygulama seçili", Icons.Filled.Notifications, onClick = { a.open(Screen.NotifApps) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
             SettingRow("Kişiler ve otomatik yanıt", null, Icons.Filled.Contacts, onClick = { a.open(Screen.Contacts) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
             SettingRow("Acil durum", null, Icons.Filled.Warning, iconColor = p.danger, onClick = { a.open(Screen.Emergency) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
@@ -618,7 +641,7 @@ fun SettingsScreen() {
                 RideService.stop(ctx); (ctx as? Activity)?.finishAffinity()
             })
         }
-        Text("MotoPlay • MGLabs by Mahsun", color = p.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        Text("MotoPlay • MGLabs by Mahsun", color = p.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
     }
 }
 
@@ -658,7 +681,7 @@ fun PermissionsScreen(onboarding: Boolean, onDone: () -> Unit) {
             val ok = remember(tick) { it2.perms.all { ctx.has(it) } }
             SettingRow(it2.title + if (it2.required) " *" else "", it2.desc, it2.icon, onClick = { if (!ok) launcher.launch(it2.perms.toTypedArray()) }) {
                 if (ok) Icon(Icons.Filled.CheckCircle, null, tint = p.good, modifier = Modifier.size(30.dp))
-                else BigButton("İzin ver", null, height = 44.dp) { launcher.launch(it2.perms.toTypedArray()) }
+                else BigButton("İzin ver", null, height = 44.dp, filled = it2.required) { launcher.launch(it2.perms.toTypedArray()) }
             }
         }
         SettingRow("Müzik kontrolü (bildirim erişimi)", "Şarkı adı, kapak ve kontrol için. Açılan listede MotoPlay'i aç.", Icons.Filled.MusicNote,
@@ -676,7 +699,7 @@ fun PermissionsScreen(onboarding: Boolean, onDone: () -> Unit) {
             if (onboarding && !locOk) ctx.toast("Konum izni olmadan hız ve harita çalışmaz")
             onDone()
         }
-        Text("* zorunlu", color = p.muted, fontSize = 12.sp)
+        Text("* zorunlu", color = p.muted, fontSize = 13.sp)
     }
 }
 

@@ -55,16 +55,20 @@ enum class WidgetType(val title: String, val sizes: List<Pair<Int, Int>>) {
     CORNERS("Viraj sayacı", listOf(1 to 1, 2 to 1)),
     TODAY("Bugün", listOf(1 to 1, 2 to 1)),
     RANGE_GAUGE("Menzil göstergesi", listOf(1 to 1, 2 to 2)),
-    GROUP("Grup sürüşü", listOf(2 to 1, 2 to 2, 4 to 1));
+    GROUP("Grup sürüşü", listOf(2 to 1, 2 to 2, 4 to 1)),
+    ROAD("Yol koşulu", listOf(1 to 1, 2 to 1)),
+    RPM("Devir (OBD)", listOf(1 to 1, 2 to 1, 2 to 2)),
+    ENGINE_TEMP("Motor harareti (OBD)", listOf(1 to 1)),
+    DASHCAM("Yol kamerası", listOf(1 to 1, 2 to 1));
 
     val category: String get() = when (this) {
         SPEED, SPEED_SPORT, SPEED_CLASSIC, SPEED_RING, SPEED_LCD, SPEED_HUD, SPEED_NEON, SPEED_CHRONO, SPEED_RACE -> "Hız göstergeleri"
-        LEAN, MAX_LEAN, GFORCE, ZERO_TO_100, LAP_TIMER, MAX_SPEED, AVG_SPEED, SPEED_GRAPH, LEAN_GRAPH, ACCEL, CORNERS -> "Sürüş"
+        LEAN, MAX_LEAN, GFORCE, ZERO_TO_100, LAP_TIMER, MAX_SPEED, AVG_SPEED, SPEED_GRAPH, LEAN_GRAPH, ACCEL, CORNERS, RPM, ENGINE_TEMP -> "Sürüş"
         MAP, NAV_ETA, NAV_SHORTCUTS, SPEED_LIMIT, COMPASS, ALTITUDE, PARK, HEADING_TAPE, NEXT_TURN, ELEVATION -> "Navigasyon"
         MUSIC, CONTACTS, NOTIFICATIONS, GROUP -> "Medya ve iletişim"
         FUEL, MAINTENANCE, ODOMETER, TRIP_METER, RECORD, RIDE_TIME, DISTANCE, TODAY, RANGE_GAUGE -> "Motor ve kayıt"
         WEATHER, SUN, CLOCK, BATTERY, TEMP, WIND -> "Bilgi"
-        SOS -> "Güvenlik"
+        SOS, ROAD, DASHCAM -> "Güvenlik"
     }
 
     val desc: String get() = when (this) {
@@ -118,6 +122,10 @@ enum class WidgetType(val title: String, val sizes: List<Pair<Int, Int>>) {
         TODAY -> "Bugün gidilen toplam km ve süre"
         RANGE_GAUGE -> "Depo ve kalan menzil göstergesi"
         GROUP -> "Gruptaki arkadaşların uzaklığı"
+        ROAD -> "Buzlanma, yan rüzgar ve kaygan zemin riski"
+        RPM -> "OBD adaptöründen canlı devir"
+        ENGINE_TEMP -> "OBD adaptöründen motor sıcaklığı"
+        DASHCAM -> "Yol kamerasını başlat / durdur"
     }
 }
 
@@ -234,7 +242,7 @@ data class AppSettings(
     val groupCode: String? = null,
     val liveTopic: String? = null,
     val liveSharing: Boolean = false,
-    val liveIntervalSec: Int = 30,
+    val liveIntervalSec: Int = 40,
     val routePref: String = "fast",
     val curveAlerts: Boolean = true,
     val remoteKeys: Boolean = true,
@@ -245,7 +253,32 @@ data class AppSettings(
     val expenses: List<Expense> = emptyList(),
     val docsWarnedDay: Int = 0,
     val touchLockAuto: Boolean = false,
+    // v6
+    val cameraDirection: Boolean = true,
+    val roadAlerts: Boolean = true,
+    val routeWxAlerts: Boolean = true,
+    val autoCall: Boolean = false,
+    val pip: Boolean = true,
+    val bgReminders: Boolean = true,
+    val watchAlerts: Boolean = false,
+    val backupFolder: String? = null,
+    val lastBackupAt: Long = 0L,
+    val updateCheck: Boolean = false,
+    val obdAddress: String? = null,
+    val obdName: String? = null,
+    val obdAuto: Boolean = true,
+    val obdMaxTemp: Int = 110,
+    val camAudio: Boolean = false,
+    val camOverlay: Boolean = true,
+    val camAuto: Boolean = false,
+    val camSegmentMin: Int = 3,
+    val camMaxGb: Int = 8,
+    val camHd: Boolean = true,
+    val bikeId: String = "",
 )
+
+/** Garajdaki, şu an etkin olmayan bir motor. [data] o motora ait ayar ve kayıtların JSON kopyasıdır. */
+data class GarageBike(val id: String, val name: String, val model: String, val odoKm: Double, val data: String)
 
 /** Sigorta, muayene, ehliyet gibi süresi dolan belgeler. */
 data class DocItem(val id: String = newId(), val name: String, val expiry: Long, val note: String = "")
@@ -309,6 +342,7 @@ data class TripSummary(
     val corners: Int,
     val best0100Ms: Long,
     val title: String = "",
+    val bikeId: String = "",
 )
 
 data class Trip(val summary: TripSummary, val points: List<TripPoint>)

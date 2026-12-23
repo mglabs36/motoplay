@@ -18,8 +18,9 @@ class MotoPlayApp : Application() {
         Speaker.init(this)
         com.motoplay.app.ride.Telemetry.start()
         com.motoplay.app.net.GroupRide.resume()
+        com.motoplay.app.work.DailyWorker.schedule(this)
         Configuration.getInstance().apply {
-            userAgentValue = "MotoPlay/4.1 (Android; MGLabs by Mahsun)"
+            userAgentValue = "MotoPlay/5.0 (Android; MGLabs by Mahsun)"
             osmdroidBasePath = File(cacheDir, "osm")
             osmdroidTileCache = File(cacheDir, "osm/tiles")
             tileFileSystemCacheMaxBytes = 300L * 1024 * 1024

@@ -187,7 +187,7 @@ fun ColorPickerDialog(title: String, initial: Color, onDismiss: () -> Unit, onPi
         Column(Modifier.fillMaxWidth().widthIn(max = 520.dp).clip(RoundedCornerShape(26.dp)).background(p.bg).border(1.dp, p.stroke, RoundedCornerShape(26.dp))
             .verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, color = p.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                Text(title, color = p.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Box(Modifier.size(width = 70.dp, height = 40.dp).clip(RoundedCornerShape(12.dp)).background(color).border(2.dp, p.stroke, RoundedCornerShape(12.dp)))
             }
             // Doygunluk / parlaklık

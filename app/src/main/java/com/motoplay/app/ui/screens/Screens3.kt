@@ -57,17 +57,12 @@ private fun ToggleTile(title: String, icon: ImageVector, on: Boolean, modifier: 
     val p = LocalPalette.current
     val c = color ?: p.accent
     val fg = if (on) (if (c.red * 0.299f + c.green * 0.587f + c.blue * 0.114f > 0.6f) Color.Black else Color.White) else p.text
-    Key3D(
-        modifier.height(118.dp), shape = RoundedCornerShape(24.dp),
-        face = if (on) Brush.verticalGradient(listOf(lerpColor(c, Color.White, 0.12f), lerpColor(c, Color.Black, 0.1f))) else Brush.verticalGradient(listOf(p.surface2, p.surface)),
-        side = if (on) lerpColor(c, Color.Black, 0.5f) else lerpColor(p.surface, Color.Black, 0.55f),
-        border = if (on) Color.Transparent else p.stroke, depth = 5.dp, fill = true, onClick = onClick,
-    ) {
+    FlatKey(modifier.height(108.dp), shape = RoundedCornerShape(18.dp), color = if (on) c else p.surface, border = if (on) Color.Transparent else p.stroke, fill = true, onClick = onClick) {
         Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Icon(icon, null, tint = if (on) fg else c, modifier = Modifier.size(30.dp))
+            Icon(icon, null, tint = if (on) fg else p.muted, modifier = Modifier.size(28.dp))
             Column {
-                Text(title, color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                if (sub != null) Text(sub, color = if (on) fg.copy(alpha = 0.8f) else p.muted, fontSize = 12.sp, maxLines = 1)
+                Text(title, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                if (sub != null) Text(sub, color = if (on) fg.copy(alpha = 0.8f) else p.muted, fontSize = 13.sp, maxLines = 1)
             }
         }
     }
@@ -168,6 +163,7 @@ fun BackupScreen() {
                 }.onFailure { ctx.toast("Paylaşılamadı") }
             })
         }
+        AutoBackupGroup()
         SettingsGroup("Geri yükle", footer = "Mevcut ayarların ve kayıtların yedektekilerle değiştirilir.") {
             SettingRow("Yedekten geri yükle", "MotoPlay yedek dosyası (.json) seç", Icons.Filled.Restore, iconColor = p.warn, onClick = {
                 runCatching { opener.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) }
@@ -201,7 +197,7 @@ fun OnboardingFlow(onDone: () -> Unit) {
                     Image(painterResource(R.drawable.motoplay_logo), "MotoPlay", contentScale = ContentScale.Fit,
                         modifier = if (landscape) Modifier.fillMaxHeight(0.85f).aspectRatio(1f) else Modifier.fillMaxWidth(0.85f).aspectRatio(1f))
                     Column(Modifier.padding(24.dp), horizontalAlignment = if (landscape) Alignment.Start else Alignment.CenterHorizontally) {
-                        Text("Motosikletin için akıllı sürüş paneli", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold,
+                        Text("Motosikletin için akıllı sürüş paneli", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.SemiBold,
                             textAlign = if (landscape) TextAlign.Start else TextAlign.Center)
                         Spacer(Modifier.height(10.dp))
                         Text("Hız, yatış açısı, navigasyon, müzik ve güvenlik tek ekranda. Telefonunu tutucuya tak, gerisini MotoPlay halletsin.",
@@ -214,7 +210,7 @@ fun OnboardingFlow(onDone: () -> Unit) {
                 else Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) { content() }
             }
             1 -> Column(Modifier.fillMaxSize().background(p.bg).verticalScroll(rememberScrollState()).padding(24.dp)) {
-                Text("Neler yapabilirsin?", color = p.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Neler yapabilirsin?", color = p.text, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(16.dp))
                 val feats = listOf(
                     Triple(Icons.Filled.Speed, "Akıllı panel", "Hız, yatış, G-kuvveti, trip sayaçları; kartları istediğin gibi diz"),
@@ -233,7 +229,7 @@ fun OnboardingFlow(onDone: () -> Unit) {
                                 IconTile(ic, size = 48.dp)
                                 Spacer(Modifier.width(14.dp))
                                 Column {
-                                    Text(t, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                    Text(t, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                                     Text(d, color = p.muted, fontSize = 13.sp)
                                 }
                             }

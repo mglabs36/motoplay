@@ -23,7 +23,7 @@ import java.util.Locale
  *  - Open-Meteo: hava durumu
  */
 object OsmApi {
-    private const val UA = "MotoPlay/4.0 (Android; MGLabs by Mahsun)"
+    private const val UA = "MotoPlay/5.0 (Android; MGLabs by Mahsun)"
     // overpass-api.de sık sık "kapasite dolu" (502) dönüyor; çalışan aynalar önce denenir.
     private val overpassHosts = listOf(
         "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
@@ -118,14 +118,43 @@ object OsmApi {
         }
     }
 
+    private fun cam(o: JSONObject): com.motoplay.app.ride.SpeedCam? {
+        if (!o.has("lat")) return null
+        val t = o.optJSONObject("tags")
+        val dirs = mapOf("N" to 0, "NE" to 45, "E" to 90, "SE" to 135, "S" to 180, "SW" to 225, "W" to 270, "NW" to 315)
+        val d = t?.optString("direction")?.trim()?.uppercase(Locale.US)?.let { dirs[it] ?: it.toDoubleOrNull()?.toInt() }
+        return com.motoplay.app.ride.SpeedCam(o.getDouble("lat"), o.getDouble("lon"), d, t?.optString("maxspeed")?.takeIf { it.isNotBlank() }?.let { parseMaxSpeed(it) })
+    }
+
     /** Yakındaki hız kameraları. */
-    suspend fun speedCameras(lat: Double, lon: Double, radiusM: Int = 5000): List<Pair<Double, Double>> = withContext(Dispatchers.IO) {
+    suspend fun speedCameras(lat: Double, lon: Double, radiusM: Int = 5000): List<com.motoplay.app.ride.SpeedCam> = withContext(Dispatchers.IO) {
         val q = "[out:json][timeout:15];(node(around:$radiusM,${f(lat)},${f(lon)})[highway=speed_camera];" +
                 "node(around:$radiusM,${f(lat)},${f(lon)})[enforcement=maxspeed];);out 100;"
         val els = overpass(q)
-        (0 until els.length()).mapNotNull {
-            val o = els.getJSONObject(it)
-            if (o.has("lat")) o.getDouble("lat") to o.getDouble("lon") else null
+        (0 until els.length()).mapNotNull { cam(els.getJSONObject(it)) }
+    }
+
+    /** Türkiye'deki tüm hız kameraları (çevrimdışı kullanım için). */
+    suspend fun allCameras(): List<com.motoplay.app.ride.SpeedCam> = withContext(Dispatchers.IO) {
+        val els = overpass("[out:json][timeout:90];area[\"ISO3166-1\"=\"TR\"][admin_level=2]->.a;node(area.a)[highway=speed_camera];out;", 100_000)
+        (0 until els.length()).mapNotNull { cam(els.getJSONObject(it)) }
+    }
+
+    /** Verilen noktalar için, her noktaya varış saatindeki hava tahmini. */
+    suspend fun routeWeather(pts: List<Triple<Double, Pair<Double, Double>, Long>>): List<com.motoplay.app.ride.RouteWx> = withContext(Dispatchers.IO) {
+        if (pts.isEmpty()) return@withContext emptyList()
+        val url = "https://api.open-meteo.com/v1/forecast?latitude=" + pts.joinToString(",") { f(it.second.first) } + "&longitude=" + pts.joinToString(",") { f(it.second.second) } +
+                "&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,wind_gusts_10m&forecast_hours=24&timeformat=unixtime&timezone=UTC"
+        val body = get(url, 15000).trim()
+        val arr = if (body.startsWith("[")) JSONArray(body) else JSONArray().put(JSONObject(body))
+        pts.mapIndexedNotNull { i, (dist, ll, eta) ->
+            val h = arr.optJSONObject(i)?.optJSONObject("hourly") ?: return@mapIndexedNotNull null
+            val t = h.getJSONArray("time")
+            if (t.length() == 0) return@mapIndexedNotNull null
+            val k = (0 until t.length()).minByOrNull { kotlin.math.abs(t.getLong(it) * 1000 - eta) }!!
+            fun v(n: String) = h.optJSONArray(n)?.optDouble(k)?.takeIf { !it.isNaN() } ?: 0.0
+            com.motoplay.app.ride.RouteWx(dist, eta, ll.first, ll.second, v("temperature_2m").toFloat(), v("weather_code").toInt(),
+                v("precipitation_probability").toInt(), v("precipitation").toFloat(), v("wind_gusts_10m").toFloat())
         }
     }
 

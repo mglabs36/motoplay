@@ -74,6 +74,7 @@ object MapStyles {
         Style("hot", "Canlı renkler", "© OpenStreetMap, HOT"),
         Style("sat", "Uydu (etiketli)", "© Esri, Maxar", true),
         Style("topo", "Arazi", "© OpenStreetMap © OpenTopoMap"),
+        Style("offline", "Çevrimdışı Türkiye", "© OpenStreetMap, mapsforge"),
     )
 
     private val cache = HashMap<String, ITileSource>()
@@ -82,6 +83,19 @@ object MapStyles {
         val known = styles.any { it.id == id }
         return if (id == "auto" || !known) (if (dark) "night" else "osm") else id
     }
+
+    /** İnen Türkiye dosyasından çizen sağlayıcı; dosya yoksa ya da okunamazsa null. */
+    fun offlineProvider(ctx: Context): org.osmdroid.tileprovider.MapTileProviderBase? = runCatching {
+        if (!com.motoplay.app.net.OfflineData.hasMap(ctx)) return null
+        org.osmdroid.mapsforge.MapsForgeTileSource.createInstance(ctx.applicationContext as android.app.Application)
+        val src = org.osmdroid.mapsforge.MapsForgeTileSource.createFromFiles(arrayOf(com.motoplay.app.net.OfflineData.mapFile(ctx)))
+        org.osmdroid.mapsforge.MapsForgeTileProvider(org.osmdroid.tileprovider.util.SimpleRegisterReceiver(ctx), src, null)
+    }.getOrNull()
+
+    fun online(ctx: Context): Boolean = runCatching {
+        val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java)
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }.getOrDefault(true)
 
     /** Ana karo kaynağı. */
     fun source(id: String): ITileSource = cache.getOrPut(id) {
@@ -266,6 +280,8 @@ private class MapHandle(val view: MotoMapView) {
     var route: Polyline? = null
     var routeKey: List<TripPoint>? = null
     var styleId: String? = null
+    val tracks = ArrayList<Polyline>()
+    var tracksKey: List<List<Pair<Double, Double>>>? = null
     val labelLayers = ArrayList<org.osmdroid.views.overlay.TilesOverlay>()
     var lastFollow = 0L
     var accent = 0
@@ -290,13 +306,18 @@ fun OsmMap(
     accuracyM: Float = 0f,
     pins: List<MapPin> = emptyList(),
     route: List<TripPoint>? = null,
+    tracks: List<List<Pair<Double, Double>>> = emptyList(),
     onPinClick: ((Place) -> Unit)? = null,
     onLongPress: ((Double, Double) -> Unit)? = null,
     showScale: Boolean = interactive,
 ) {
     val ctx = LocalContext.current
     val st by Store.settings.collectAsState()
-    val styleId = MapStyles.resolveId(st.mapStyle, dark)
+    // internet kesilince inen haritaya geç, gelince geri dön
+    val useOffline by produceState(st.mapStyle == "offline", st.mapStyle) {
+        while (true) { value = com.motoplay.app.net.OfflineData.hasMap(ctx) && (st.mapStyle == "offline" || !MapStyles.online(ctx)); kotlinx.coroutines.delay(10_000) }
+    }
+    val styleId = if (useOffline) (if (dark) "offline-night" else "offline") else MapStyles.resolveId(if (st.mapStyle == "offline") "auto" else st.mapStyle, dark)
     val handle = remember {
         val mv = MotoMapView(ctx).apply {
             setMultiTouchControls(true)
@@ -340,9 +361,16 @@ fun OsmMap(
     AndroidView(factory = { handle.view }, modifier = modifier, update = { mv ->
         mv.interactive = interactive
         if (handle.styleId != styleId) {
+            val wasOffline = handle.styleId?.startsWith("offline") == true
             handle.styleId = styleId
-            mv.setTileSource(MapStyles.source(styleId))
-            mv.overlayManager.tilesOverlay.setColorFilter(if (styleId == "night") MapStyles.nightFilter() else null)
+            val off = if (styleId.startsWith("offline")) MapStyles.offlineProvider(mv.context) else null
+            if (off != null) mv.tileProvider = off
+            else {
+                val id = if (styleId.startsWith("offline")) MapStyles.resolveId("auto", dark) else styleId
+                if (wasOffline) mv.tileProvider = org.osmdroid.tileprovider.MapTileProviderBasic(mv.context.applicationContext, MapStyles.source(id)) else mv.setTileSource(MapStyles.source(id))
+            }
+            mv.isTilesScaledToDpi = true
+            mv.overlayManager.tilesOverlay.setColorFilter(if (styleId.endsWith("night")) MapStyles.nightFilter() else null)
             handle.labelLayers.forEach { mv.overlays.remove(it) }
             handle.labelLayers.clear()
             MapStyles.labels(styleId).forEach { src ->
@@ -396,6 +424,21 @@ fun OsmMap(
                 handle.routeOutline = outline; handle.route = line
             }
         }
+        // Isı haritası: yarı saydam çizgiler üst üste bindikçe koyulaşır
+        if (handle.tracksKey !== tracks) {
+            handle.tracksKey = tracks
+            handle.tracks.forEach { mv.overlays.remove(it) }; handle.tracks.clear()
+            val d = mv.context.resources.displayMetrics.density
+            tracks.forEach { t ->
+                val l = Polyline(mv).apply {
+                    setPoints(t.map { GeoPoint(it.first, it.second) })
+                    outlinePaint.color = (accArgb and 0x00FFFFFF) or 0x5A000000
+                    outlinePaint.strokeWidth = 4.5f * d; outlinePaint.strokeCap = Paint.Cap.ROUND; outlinePaint.strokeJoin = Paint.Join.ROUND; outlinePaint.isAntiAlias = true
+                    setInfoWindow(null)
+                }
+                handle.tracks.add(l); mv.overlays.add(0, l)
+            }
+        }
         // İğneler
         if (handle.pinsKey != pins) {
             handle.pinsKey = pins
@@ -426,6 +469,7 @@ fun OsmMap(
 @Composable
 fun MapControls(state: MapState, modifier: Modifier = Modifier, size: Dp = 50.dp, showHeading: Boolean = true, showZoom: Boolean = true) {
     val p = LocalPalette.current
+    val ctx = LocalContext.current
     val st by Store.settings.collectAsState()
     var layers by remember { mutableStateOf(false) }
     var offline by remember { mutableStateOf(false) }
@@ -434,7 +478,7 @@ fun MapControls(state: MapState, modifier: Modifier = Modifier, size: Dp = 50.dp
         Box {
             RoundIconButton(Icons.Filled.Layers, size = size, desc = "Harita stili") { layers = true }
             DropdownMenu(expanded = layers, onDismissRequest = { layers = false }, containerColor = p.surface2) {
-                MapStyles.styles.forEach { s ->
+                MapStyles.styles.filter { it.id != "offline" || com.motoplay.app.net.OfflineData.hasMap(ctx) }.forEach { s ->
                     DropdownMenuItem(
                         text = { Text(s.label, color = if (st.mapStyle == s.id) p.accent else p.text) },
                         leadingIcon = { Icon(if (st.mapStyle == s.id) Icons.Filled.RadioButtonChecked else Icons.Filled.RadioButtonUnchecked, null, tint = p.accent) },
@@ -499,8 +543,7 @@ private fun OfflineDialog(state: MapState, onClose: () -> Unit) {
                     else -> {
                         Text("Ekranda görünen bölge, seçilen yakınlığa kadar indirilecek. Seçili harita stili kullanılır.", color = p.muted, fontSize = 14.sp)
                         Text("Detay seviyesi: $maxZ", color = p.text)
-                        androidx.compose.material3.Slider(value = maxZ.toFloat(), onValueChange = { maxZ = it.toInt() }, valueRange = 12f..17f, steps = 4,
-                            colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = p.accent, activeTrackColor = p.accent))
+                        com.motoplay.app.ui.components.MotoSlider(maxZ.toFloat(), { maxZ = it.toInt() }, valueRange = 12f..17f, steps = 4)
                         Text("Yaklaşık $est parça (~${est * 15 / 1024 + 1} MB)", color = if (est > 12000) p.danger else p.muted, fontSize = 13.sp)
                         if (est > 12000) Text("Alan çok büyük; haritayı yakınlaştır veya detay seviyesini düşür.", color = p.danger, fontSize = 13.sp)
                     }

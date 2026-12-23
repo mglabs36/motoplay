@@ -34,6 +34,14 @@ sealed interface Screen {
     data object Stats : Screen
     data object Expenses : Screen
     data object Docs : Screen
+    data object Incidents : Screen
+    data object Heatmap : Screen
+    data class Compare(val id: String) : Screen
+    data object Garage : Screen
+    data object Obd : Screen
+    data object Cam : Screen
+    data object Offline : Screen
+    data object Update : Screen
 }
 
 class AppActions(

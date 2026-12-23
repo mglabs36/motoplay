@@ -47,7 +47,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.sqrt
 
 /**
@@ -84,8 +83,22 @@ class RideService : Service(), SensorEventListener, LocationListener {
     // Sensör durumları
     private val gravity = FloatArray(3)
     private var hasGravitySensor = false
-    private var leanRaw = 0f
+    private val leanEst = LeanEstimator()
+    private var hasGyro = false
     private var leanSmooth = 0f
+    /** Titreşim düzeyi (m/s²): GPS yokken motorun durup durmadığını anlamak için. */
+    private var motion = 0f
+    private var lastGpsAt = 0L
+    private val zero = ZeroTimer()
+    private var wake: android.os.PowerManager.WakeLock? = null
+    private lateinit var live: LiveTrip
+    private var crashAt = 0L
+    private var crashKind = ""
+    private val camWatch = CameraWatcher()
+    private var riskSpokenAt = HashMap<RoadRisk, Long>()
+    private var wxAt = 0L
+    private var wxSpoken = HashSet<String>()
+    private var tracker: RouteTracker? = null
     private var cornerArmed = false
     private var lastLeanPublish = 0L
     // G-kuvveti
@@ -138,11 +151,9 @@ class RideService : Service(), SensorEventListener, LocationListener {
     private var limitValidUntil = 0L
     private var overSince = 0L
     private var lastOverWarn = 0L
-    private var cameras: List<Pair<Double, Double>> = emptyList()
+    private var cameras: List<SpeedCam> = emptyList()
     private var camerasCenter: Location? = null
     private var camerasJob: Job? = null
-    private var lastCamDist = Float.MAX_VALUE
-    private val warnedCameras = HashSet<Pair<Double, Double>>()
     private var weatherAt = 0L
 
     // Mola
@@ -154,7 +165,8 @@ class RideService : Service(), SensorEventListener, LocationListener {
     private var impactAt = 0L
     private var bigLeanSince = 0L
     private var crashTest = false
-    private var zeroReady = false
+
+    private var stopped = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -163,22 +175,30 @@ class RideService : Service(), SensorEventListener, LocationListener {
         Store.init(this)
         Speaker.init(this)
         createChannels(this)
-        startInForeground()
+        live = LiveTrip(filesDir)
+        // Android 12+ arka planda ön plan servisine izin vermeyebilir: çökme yerine sessizce kapan
+        if (runCatching { startInForeground() }.isFailure) { stopped = true; stopSelf(); return }
         sm = getSystemService(SensorManager::class.java)
         lm = getSystemService(LocationManager::class.java)
         registerSensors()
         registerLocation()
         RideRepo.update { it.copy(serviceRunning = true) }
+        // servis kapalıyken birikmiş eski istekler (kayıt, kalibrasyon…) sonradan çalışmasın
+        RideRepo.dropStale()
+        recoverTrip()
         scope.launch { tickLoop() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onDestroy() {
+        if (stopped) { scope.cancel(); super.onDestroy(); return }
         if (RideRepo.state.value.recording) stopRecording(save = true)
         runCatching { sm.unregisterListener(this) }
         runCatching { lm.removeUpdates(this) }
         RideRepo.update { it.copy(serviceRunning = false) }
+        releaseWake()
+        com.motoplay.app.obd.ObdLink.stopIfAuto()
         scope.cancel()
         super.onDestroy()
     }
@@ -206,6 +226,45 @@ class RideService : Service(), SensorEventListener, LocationListener {
         } else startForeground(NOTIF_ID, n)
     }
 
+    @SuppressLint("WakelockTimeout")
+    private fun holdWake() {
+        // ekran kapalıyken de düşme algılama ve kayıt sürsün
+        val w = wake ?: getSystemService(android.os.PowerManager::class.java)
+            .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "MotoPlay:ride").apply { setReferenceCounted(false) }.also { wake = it }
+        runCatching { w.acquire(12 * 3_600_000L) }
+    }
+
+    private fun releaseWake() { runCatching { wake?.let { if (it.isHeld) it.release() } } }
+
+    /** Yarım kalan kaydı kurtarır: 10 dakikadan yeniyse devam eder, eskiyse tamamlanmış sürüş olarak kaydeder. */
+    private fun recoverTrip() {
+        if (RideRepo.state.value.recording) return
+        val sv = live.load() ?: return
+        if (sv.distanceM < 200) { Store.addTracked(sv.distanceM); live.clear(); return }
+        if (System.currentTimeMillis() - sv.savedAt < 10 * 60_000) {
+            points = ArrayList(sv.points); lastPointT = sv.points.lastOrNull()?.t ?: 0L
+            tripMaxLeft = sv.maxLeft; tripMaxRight = sv.maxRight; tripBest0100 = sv.best0100; tripTitle = sv.title
+            rideBlockStart = sv.start; lastPeriodicSms = System.currentTimeMillis()
+            RideRepo.update { it.copy(recording = true, recordStart = sv.start, movingMs = sv.movingMs, distanceM = sv.distanceM, maxSpeed = sv.maxSpeed, corners = sv.corners) }
+            holdWake()
+            RideRepo.alert("Yarım kalan kayda devam ediliyor")
+        } else {
+            val avg = if (sv.movingMs > 0) (sv.distanceM / 1000 / (sv.movingMs / 3_600_000.0)).toFloat() else 0f
+            Store.saveTrip(Trip(TripSummary(newId(), sv.start, sv.savedAt, sv.distanceM, sv.movingMs, sv.maxSpeed, avg, sv.maxLeft, sv.maxRight, sv.corners,
+                sv.best0100, sv.title, Store.settings.value.bikeId), thin(sv.points)))
+            live.clear()
+            RideRepo.alert("Yarım kalan sürüş kurtarıldı: %.1f km".format(sv.distanceM / 1000))
+        }
+    }
+
+    private fun saveLive() {
+        val s = RideRepo.state.value
+        if (!s.recording) return
+        runCatching { live.save(LiveTrip.Saved(s.recordStart, System.currentTimeMillis(), s.distanceM, s.movingMs, s.maxSpeed, s.corners, tripMaxLeft, tripMaxRight, tripBest0100, tripTitle, points)) }
+    }
+
+    private fun thin(p: List<TripPoint>) = if (p.size > 3000) p.filterIndexed { i, _ -> i % (p.size / 3000 + 1) == 0 || i == p.size - 1 } else p.toList()
+
     private fun updateNotification() {
         val s = RideRepo.state.value
         val txt = if (s.recording) "Kayıt: %.1f km • %d km/sa".format(s.distanceM / 1000, s.speedKmh.toInt())
@@ -218,6 +277,7 @@ class RideService : Service(), SensorEventListener, LocationListener {
         val g = sm.getDefaultSensor(Sensor.TYPE_GRAVITY)
         hasGravitySensor = g != null
         g?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE)?.let { hasGyro = sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
         sm.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
@@ -225,14 +285,19 @@ class RideService : Service(), SensorEventListener, LocationListener {
 
     override fun onSensorChanged(e: SensorEvent) {
         when (e.sensor.type) {
-            Sensor.TYPE_GRAVITY -> { gravity[0] = e.values[0]; gravity[1] = e.values[1]; gravity[2] = e.values[2]; onGravity() }
+            Sensor.TYPE_GRAVITY -> { gravity[0] = e.values[0]; gravity[1] = e.values[1]; gravity[2] = e.values[2] }
             Sensor.TYPE_ACCELEROMETER -> {
                 if (!hasGravitySensor) {
                     for (i in 0..2) gravity[i] = 0.9f * gravity[i] + 0.1f * e.values[i]
-                    onGravity()
                 }
+                leanEst.onAccel(e.values[0], e.values[1], e.values[2])
+                if (!hasGyro) { leanEst.onTilt(Store.settings.value.leanOffset); onLean() }
                 val gForce = sqrt(e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2]) / SensorManager.GRAVITY_EARTH
                 onImpact(gForce)
+            }
+            Sensor.TYPE_GYROSCOPE -> {
+                leanEst.onGyro(e.values[0], e.values[1], e.values[2], e.timestamp, smoothedSpeed / 3.6f, Store.settings.value.leanOffset)
+                onLean()
             }
             Sensor.TYPE_LINEAR_ACCELERATION -> onLinear(e.values[0], e.values[1], e.values[2])
             Sensor.TYPE_ROTATION_VECTOR -> {
@@ -245,18 +310,15 @@ class RideService : Service(), SensorEventListener, LocationListener {
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
-    private fun onGravity() {
-        val st = Store.settings.value
-        // Telefon ekranı sürücüye bakacak şekilde takılıdır; ekran düzlemindeki dönüş = yatış.
-        leanRaw = Math.toDegrees(atan2(gravity[0].toDouble(), gravity[1].toDouble())).toFloat()
-        var lean = normalize(leanRaw - st.leanOffset)
-        if (st.leanInvert) lean = -lean
-        leanSmooth += 0.15f * (lean - leanSmooth)
+    private fun onLean() {
+        val inv = Store.settings.value.leanInvert
+        leanSmooth += 0.35f * ((if (inv) -leanEst.lean else leanEst.lean) - leanSmooth)
         val l = leanSmooth
         // Arayüzü saniyede ~15 kez güncelle (sensör ~50 Hz gelir)
         val nowMs = System.currentTimeMillis()
         if (nowMs - lastLeanPublish < 66) return
         lastLeanPublish = nowMs
+        RideRepo.state.value.let { BlackBox.sample(it.lat, it.lon, it.speedKmh, l) }
         if (nowMs - lastTrailAt > 200) {
             lastTrailAt = nowMs
             trail.addLast(gLatS to gLongS)
@@ -287,6 +349,7 @@ class RideService : Service(), SensorEventListener, LocationListener {
 
     /** Ekran düzleminde yerçekimine dik eksen = yanal, ekranın normali = boyuna ivme. */
     private fun onLinear(lx: Float, ly: Float, lz: Float) {
+        motion += 0.02f * (sqrt(lx * lx + ly * ly + lz * lz) - motion)
         val gx = gravity[0]; val gy = gravity[1]
         val n = sqrt(gx * gx + gy * gy)
         if (n < 3f) return
@@ -297,7 +360,8 @@ class RideService : Service(), SensorEventListener, LocationListener {
         gLongS += 0.2f * (lon - gLongS)
     }
 
-    private fun normalize(a: Float): Float { var x = a; while (x > 180f) x -= 360f; while (x < -180f) x += 360f; return x }
+    /** Motor gerçekten duruyor mu? GPS taze değilse hız yerine titreşime bakılır. */
+    private fun isStill(now: Long): Boolean = if (now - lastGpsAt < 4000) smoothedSpeed < 5f else motion < 0.45f
 
     private fun recentMaxSpeed(windowMs: Long = 10_000): Float {
         val now = System.currentTimeMillis()
@@ -305,6 +369,7 @@ class RideService : Service(), SensorEventListener, LocationListener {
     }
 
     private fun onImpact(g: Float) {
+        BlackBox.impact(g)
         val st = Store.settings.value
         if (!st.crashDetection || RideRepo.state.value.crashCountdown != null) return
         if (g >= st.crashG && recentMaxSpeed() > 15f) impactAt = System.currentTimeMillis()
@@ -336,7 +401,7 @@ class RideService : Service(), SensorEventListener, LocationListener {
             if (prev != null && loc.time > prev.time) prev.distanceTo(loc) / ((loc.time - prev.time) / 1000f) * 3.6f else 0f
         }
         if (!isGps) spd = 0f
-        smoothedSpeed = if (spd < 2f) 0f else smoothedSpeed + 0.5f * (spd - smoothedSpeed)
+        smoothedSpeed = if (spd < 2f) 0f else smoothedSpeed + 0.65f * (spd - smoothedSpeed)
         val now = System.currentTimeMillis()
         recentSpeeds.addLast(now to smoothedSpeed)
         while (recentSpeeds.isNotEmpty() && now - recentSpeeds.first().first > 30_000) recentSpeeds.removeFirst()
@@ -349,6 +414,7 @@ class RideService : Service(), SensorEventListener, LocationListener {
             if (dt > 0 && d / dt < 100f) addDist = d.toDouble()
         }
         if (isGps || prev == null) last = loc
+        if (isGps) lastGpsAt = now
 
         val bearing = if (loc.hasBearing() && smoothedSpeed > 8f) loc.bearing else st.bearing
         RideRepo.update { s ->
@@ -363,7 +429,7 @@ class RideService : Service(), SensorEventListener, LocationListener {
         }
         if (st.recording && isGps) addPoint(loc)
         if (isGps && prev != null && smoothedSpeed > 2f) distSinceRoute += prev.distanceTo(loc)
-        handleZeroTo100(loc.time)
+        if (isGps) handleZeroTo100(spd, loc.time)
         if (isGps) handleLap(loc)
     }
 
@@ -392,27 +458,16 @@ class RideService : Service(), SensorEventListener, LocationListener {
         prevLapDist = d
     }
 
-    private fun handleZeroTo100(t: Long) {
+    private fun handleZeroTo100(v: Float, t: Long) {
         val s = RideRepo.state.value
-        when (s.zeroState) {
-            ZeroState.ARMED -> {
-                if (smoothedSpeed < 3f) zeroReady = true
-                else if (zeroReady) RideRepo.update { it.copy(zeroState = ZeroState.RUNNING, zeroStart = t) }
-            }
-            ZeroState.RUNNING -> {
-                if (smoothedSpeed < 3f) { RideRepo.update { it.copy(zeroState = ZeroState.ARMED) }; zeroReady = true }
-                else if (smoothedSpeed >= 100f) {
-                    val res = t - s.zeroStart
-                    if (s.recording && (tripBest0100 == 0L || res < tripBest0100)) tripBest0100 = res
-                    RideRepo.update {
-                        it.copy(zeroState = ZeroState.DONE, zeroResultMs = res,
-                            zeroBestMs = if (it.zeroBestMs == 0L || res < it.zeroBestMs) res else it.zeroBestMs)
-                    }
-                    Speaker.say("Sıfırdan yüze %.1f saniye".format(res / 1000f))
-                }
-            }
-            else -> {}
-        }
+        if (s.zeroState != ZeroState.ARMED && s.zeroState != ZeroState.RUNNING) return
+        val res = zero.add(v, t)
+        if (res != null) {
+            if (s.recording && (tripBest0100 == 0L || res < tripBest0100)) tripBest0100 = res
+            RideRepo.update { it.copy(zeroState = ZeroState.DONE, zeroResultMs = res, zeroBestMs = if (it.zeroBestMs == 0L || res < it.zeroBestMs) res else it.zeroBestMs) }
+            Speaker.say("Sıfırdan yüze %.1f saniye".format(res / 1000f))
+        } else if (zero.running && s.zeroState == ZeroState.ARMED) RideRepo.update { it.copy(zeroState = ZeroState.RUNNING, zeroStart = zero.startT) }
+        else if (!zero.running && s.zeroState == ZeroState.RUNNING) RideRepo.update { it.copy(zeroState = ZeroState.ARMED) }
     }
 
     // ------------------------------------------------------------------ kayıt
@@ -426,6 +481,8 @@ class RideService : Service(), SensorEventListener, LocationListener {
         RideRepo.update {
             it.copy(recording = true, recordStart = System.currentTimeMillis(), movingMs = 0L, distanceM = 0.0, maxSpeed = 0f, corners = 0)
         }
+        live.begin(); holdWake()
+        if (Store.settings.value.obdAuto) com.motoplay.app.obd.ObdLink.autoStart(this)
         RideRepo.alert(if (auto) "Sürüş algılandı, kayıt başladı" else "Kayıt başladı")
         Speaker.say("Sürüş kaydı başladı")
     }
@@ -433,20 +490,25 @@ class RideService : Service(), SensorEventListener, LocationListener {
     private fun stopRecording(save: Boolean) {
         val s = RideRepo.state.value
         if (!s.recording) return
-        RideRepo.update { it.copy(recording = false) }
         if (save && s.distanceM > 200) {
-            val pts = if (points.size > 3000) points.filterIndexed { i, _ -> i % (points.size / 3000 + 1) == 0 } else points.toList()
+            val pts = thin(points)
             val sum = TripSummary(
                 id = newId(), start = s.recordStart, end = System.currentTimeMillis(),
                 distanceM = s.distanceM, movingMs = s.movingMs, maxSpeed = s.maxSpeed, avgSpeed = s.avgSpeed,
                 maxLeanLeft = tripMaxLeft, maxLeanRight = tripMaxRight, corners = s.corners, best0100Ms = tripBest0100,
-                title = tripTitle.ifBlank { s.destination?.name ?: "" },
+                title = tripTitle.ifBlank { s.destination?.name ?: "" }, bikeId = Store.settings.value.bikeId,
             )
             tripTitle = ""
+            RideRepo.update { it.copy(recording = false) }
             Store.saveTrip(Trip(sum, pts))
             RideRepo.alert("Sürüş kaydedildi: %.1f km".format(s.distanceM / 1000))
             Speaker.say("Sürüş kaydedildi. %.1f kilometre".format(s.distanceM / 1000))
-        } else if (save) RideRepo.alert("Sürüş çok kısa olduğu için kaydedilmedi")
+        } else {
+            RideRepo.update { it.copy(recording = false) }
+            Store.addTracked(s.distanceM) // kısa mesafe de km sayacına işlensin
+            if (save) RideRepo.alert("Sürüş çok kısa olduğu için kaydedilmedi")
+        }
+        live.clear(); releaseWake()
         saveParking(auto = true)
     }
 
@@ -471,6 +533,12 @@ class RideService : Service(), SensorEventListener, LocationListener {
         val now = System.currentTimeMillis()
         val st = Store.settings.value
         RideRepo.drain().forEach { handleCommand(it) }
+        // GPS kesildiyse son hızı donmuş halde gösterme
+        if (lastGpsAt > 0 && now - lastGpsAt > 6000 && RideRepo.state.value.let { it.hasFix || it.speedKmh > 0f }) {
+            smoothedSpeed = 0f
+            RideRepo.update { it.copy(hasFix = false, speedKmh = 0f) }
+        }
+        if (n % 10 == 0) saveLive()
         val s = RideRepo.state.value
         val speed = s.speedKmh
 
@@ -479,7 +547,7 @@ class RideService : Service(), SensorEventListener, LocationListener {
 
         // Otomatik başlat / durdur
         if (speed > 12f) { if (fastSince == 0L) fastSince = now; stillSince = 0L } else fastSince = 0L
-        if (speed < 3f) { if (stillSince == 0L) stillSince = now } else stillSince = 0L
+        if (speed < 3f && isStill(now)) { if (stillSince == 0L) stillSince = now } else stillSince = 0L
         if (st.autoRecord && !s.recording && fastSince > 0 && now - fastSince > 5000) startRecording(auto = true)
         if (st.autoRecord && s.recording && s.destination == null && stillSince > 0 && now - stillSince > 180_000) stopRecording(save = true)
 
@@ -534,21 +602,27 @@ class RideService : Service(), SensorEventListener, LocationListener {
             val c = camerasCenter
             if ((c == null || c.distanceTo(loc) > 3000f) && camerasJob?.isActive != true) {
                 camerasCenter = Location(loc)
-                camerasJob = scope.launch { runCatching { OsmApi.speedCameras(loc.latitude, loc.longitude, 6000) }.onSuccess { cameras = it } }
-            }
-            val nearest = cameras.minByOrNull { Geo.distanceM(loc.latitude, loc.longitude, it.first, it.second) }
-            if (nearest != null) {
-                val d = Geo.distanceM(loc.latitude, loc.longitude, nearest.first, nearest.second)
-                val approaching = d < lastCamDist
-                lastCamDist = d
-                RideRepo.update { it.copy(cameraDistanceM = if (d < 1000f) d else null) }
-                if (d < 600f && approaching && speed > 20f && warnedCameras.add(nearest)) {
-                    val r = ((d / 100).toInt() * 100).coerceAtLeast(100)
-                    RideRepo.alert("Hız kamerası: $r m", AlertKind.WARN)
-                    Speaker.say("Hız kamerası, $r metre")
+                camerasJob = scope.launch {
+                    val off = com.motoplay.app.net.OfflineData.camerasNear(this@RideService, loc.latitude, loc.longitude, 7000)
+                    if (off.isNotEmpty()) cameras = off
+                    runCatching { OsmApi.speedCameras(loc.latitude, loc.longitude, 6000) }.onSuccess { on ->
+                        cameras = on + off.filter { o -> on.none { GeoMath.distanceM(it.lat, it.lon, o.lat, o.lon) < 40 } }
+                    }.onFailure { if (off.isEmpty()) camerasCenter = null }
                 }
-            } else if (s.cameraDistanceM != null) RideRepo.update { it.copy(cameraDistanceM = null) }
-        }
+            }
+            val hit = camWatch.check(cameras, loc.latitude, loc.longitude, s.bearing, speed, st.cameraDirection)
+            RideRepo.update { it.copy(cameraDistanceM = hit?.distM?.toFloat()) }
+            if (hit != null && hit.warn) {
+                val r = ((hit.distM / 100).toInt() * 100).coerceAtLeast(100)
+                val lim = hit.cam.limit?.let { ", sınır $it" } ?: ""
+                RideRepo.alert("Hız kamerası: $r m$lim", AlertKind.WARN)
+                Speaker.say("Hız kamerası, $r metre$lim")
+                WatchAlerts.show(this, "Hız kamerası", "$r m$lim")
+            }
+        } else if (s.cameraDistanceM != null) RideRepo.update { it.copy(cameraDistanceM = null) }
+
+        checkRoad(now, s, st)
+        checkRouteWeather(now, s, st)
 
         // Hava durumu (15 dk'da bir)
         if (!s.lat.isNaN() && now - weatherAt > 15 * 60_000) {
@@ -590,6 +664,53 @@ class RideService : Service(), SensorEventListener, LocationListener {
         if (n % 5 == 0) updateNotification()
     }
 
+    /** Yan rüzgar, buzlanma ve kaygan zemin. */
+    private fun checkRoad(now: Long, s: RideState, st: com.motoplay.app.data.AppSettings) {
+        val w = s.weather
+        if (w == null || now - w.time > 60 * 60_000) { if (s.risk != RoadRisk.NONE) RideRepo.update { it.copy(risk = RoadRisk.NONE, crosswindKmh = 0f) }; return }
+        val head = if (s.speedKmh > 8f) s.bearing else s.headingDeg
+        val gust = maxOf(w.windKmh, w.gustKmh)
+        val risk = RoadConditions.evaluate(w.tempC, w.humidity, w.precipMm, w.code, w.windKmh, w.gustKmh, w.windDir, head)
+        RideRepo.update { it.copy(risk = risk, crosswindKmh = RoadConditions.crosswind(gust, w.windDir, head)) }
+        if (!st.roadAlerts || !s.recording || s.speedKmh < 20f || risk == RoadRisk.NONE || risk == RoadRisk.WET) return
+        if (now - (riskSpokenAt[risk] ?: 0L) < 30 * 60_000) return
+        riskSpokenAt[risk] = now
+        val t = when (risk) {
+            RoadRisk.ICE -> "Buzlanma riski, hava ${Math.round(w.tempC)} derece"
+            RoadRisk.CROSSWIND -> "Yan rüzgar, saatte ${Math.round(gust)} kilometreye kadar"
+            else -> "Kuvvetli rüzgar, saatte ${Math.round(gust)} kilometreye kadar"
+        }
+        RideRepo.alert(t, AlertKind.WARN); Speaker.say("Dikkat. $t"); WatchAlerts.show(this, risk.label, t)
+    }
+
+    private var wxJob: Job? = null
+
+    /** Rota boyunca, varılacak saate göre hava. */
+    private fun checkRouteWeather(now: Long, s: RideState, st: com.motoplay.app.data.AppSettings) {
+        val tr = tracker
+        if (s.destination == null || tr == null || tr.totalM < 8000) { if (s.routeWx.isNotEmpty()) RideRepo.update { it.copy(routeWx = emptyList()) }; return }
+        if (wxJob?.isActive == true || now - wxAt < 20 * 60_000) return
+        wxAt = now
+        val rem = tr.remainingM; val eta = s.destEtaMs ?: return
+        val n = (rem / 20_000).toInt().coerceIn(1, 9)
+        val samples = (1..n).map { k ->
+            val target = tr.doneM + rem * k / n
+            val i = tr.cum.indexOfFirst { it >= target }.let { if (it < 0) routePts.size - 1 else it }
+            Triple(rem * k / n, routePts[i], now + ((eta - now) * k / n))
+        }
+        wxJob = scope.launch {
+            runCatching { OsmApi.routeWeather(samples) }.onSuccess { list ->
+                RideRepo.update { it.copy(routeWx = list) }
+                val b = list.firstOrNull { it.bad != null }
+                if (b != null && st.routeWxAlerts && wxSpoken.add(b.bad!!)) {
+                    val min = ((b.etaMs - System.currentTimeMillis()) / 60_000).coerceAtLeast(1)
+                    RideRepo.alert("Rotada ${b.bad!!.lowercase(java.util.Locale("tr"))}: ${(b.distM / 1000).toInt()} km sonra, ~$min dk", AlertKind.WARN)
+                    Speaker.say("Rotada, yaklaşık $min dakika sonra ${b.bad!!.lowercase(java.util.Locale("tr"))} bekleniyor")
+                }
+            }.onFailure { wxAt = now - 17 * 60_000 }
+        }
+    }
+
     private fun fetchRoute(reason: String?) {
         val loc = last ?: return
         val dest = RideRepo.state.value.destination ?: return
@@ -610,6 +731,8 @@ class RideService : Service(), SensorEventListener, LocationListener {
 
     private fun setRoute(r: OsmApi.Route) {
         routePts = r.points
+        tracker = RouteTracker(r.points)
+        wxAt = 0L
         cum = DoubleArray(routePts.size)
         for (i in 1 until routePts.size) cum[i] = cum[i - 1] + Geo.distanceM(routePts[i - 1].first, routePts[i - 1].second, routePts[i].first, routePts[i].second)
         steps = r.steps
@@ -636,7 +759,10 @@ class RideService : Service(), SensorEventListener, LocationListener {
         val dest = s.destination ?: return
         val loc = last ?: return
         val straight = Geo.distanceM(loc.latitude, loc.longitude, dest.lat, dest.lon).toDouble()
-        if (straight < 40.0 && s.hasFix) {
+        // Rota varken kuş uçuşu yakınlık yetmez: başladığı yere dönen rotalar hemen bitmesin
+        val tr = tracker
+        val done = if (tr != null && routePts.isNotEmpty()) tr.arrived(straight, s.waypoints.size) else s.waypoints.isEmpty() && straight < 40.0 && routeJob?.isActive != true && now - routeAt > 10_000
+        if (done && s.hasFix) {
             arrive(dest.name)
             return
         }
@@ -661,8 +787,8 @@ class RideService : Service(), SensorEventListener, LocationListener {
 
     private fun arrive(name: String) {
         routeJob?.cancel()
-        routePts = emptyList(); steps = emptyList()
-        RideRepo.update { it.copy(destination = null, waypoints = emptyList(), curveAheadM = null, route = emptyList(), destRemainingM = null, destEtaMs = null, nav = null, routeLoading = false) }
+        routePts = emptyList(); steps = emptyList(); tracker = null
+        RideRepo.update { it.copy(destination = null, waypoints = emptyList(), curveAheadM = null, route = emptyList(), destRemainingM = null, destEtaMs = null, nav = null, routeLoading = false, routeWx = emptyList()) }
         RideRepo.alert("$name: hedefe ulaştın")
         Speaker.say("Hedefinize ulaştınız")
     }
@@ -671,20 +797,10 @@ class RideService : Service(), SensorEventListener, LocationListener {
         val loc = last ?: return
         if (routePts.size < 2) return
         val s = RideRepo.state.value
-        // En yakın rota noktası (ileriye doğru pencerede)
-        var best = posIdx; var bd = Float.MAX_VALUE
-        val lo = (posIdx - 5).coerceAtLeast(0); val hi = (posIdx + 400).coerceAtMost(routePts.size - 1)
-        for (i in lo..hi) {
-            val d = Geo.distanceM(loc.latitude, loc.longitude, routePts[i].first, routePts[i].second)
-            if (d < bd) { bd = d; best = i }
-        }
-        if (bd > 200f) { // pencere dışında kalmış olabilir: tüm rotada ara
-            for (i in routePts.indices) {
-                val d = Geo.distanceM(loc.latitude, loc.longitude, routePts[i].first, routePts[i].second)
-                if (d < bd) { bd = d; best = i }
-            }
-        }
-        posIdx = best
+        val tr = tracker ?: return
+        tr.update(loc.latitude, loc.longitude)
+        posIdx = tr.idx
+        val bd = tr.offM.toFloat()
         val off = bd > 60f && s.hasFix
         offCount = if (off) offCount + 1 else 0
         if (offCount >= 4 && smoothedSpeed > 5f && routeJob?.isActive != true && now - routeAt > 12_000) {
@@ -714,6 +830,7 @@ class RideService : Service(), SensorEventListener, LocationListener {
                 if (trigger != null) {
                     th.filter { it >= trigger }.forEach { done.add(it) }
                     Speaker.say(NavText.spoken(distTo, st), force = true)
+                    WatchAlerts.show(this, NavText.action(st), NavText.distText(distTo) + (NavText.street(st).let { if (it.isBlank()) "" else " • $it" }))
                 } else th.filter { it > distTo + 50 }.forEach { done.add(it) }
             }
         }
@@ -773,7 +890,10 @@ class RideService : Service(), SensorEventListener, LocationListener {
                 if (crashTest) {
                     crashTest = false
                     RideRepo.alert("Test tamamlandı. Gerçek durumda acil SMS gönderilirdi.")
-                } else sendSos()
+                } else {
+                    sendSos()
+                    if (st.autoCall) scope.launch { delay(8000); if (!Sos.autoCall(this@RideService)) RideRepo.alert("Otomatik arama yapılamadı: Telefon izni gerekli", AlertKind.DANGER) }
+                }
             } else {
                 RideRepo.update { it.copy(crashCountdown = cd - 1) }
                 if (cd % 5 == 0) vibrate()
@@ -785,17 +905,21 @@ class RideService : Service(), SensorEventListener, LocationListener {
         // Darbe + ardından durma
         if (impactAt > 0) {
             val dt = now - impactAt
-            if (dt in 3000..20000 && s.speedKmh < 5f) { impactAt = 0; triggerCrash(countdownSec) }
+            if (dt in 3000..20000 && isStill(now)) { crashAt = impactAt; crashKind = "Sert darbe ve durma"; impactAt = 0; triggerCrash(countdownSec) }
             else if (dt > 20000) impactAt = 0
         }
         // Motor yere yatık ve hareketsiz
-        if (abs(s.leanDeg) > 65f && s.speedKmh < 5f && recentMaxSpeed(20_000) > 15f) {
+        if (abs(LeanEstimator.normalize(leanEst.tiltRaw - st.leanOffset)) > 65f && isStill(now) && recentMaxSpeed(20_000) > 15f) {
             if (bigLeanSince == 0L) bigLeanSince = now
-            if (now - bigLeanSince > 4000) { bigLeanSince = 0L; triggerCrash(countdownSec) }
+            if (now - bigLeanSince > 4000) { crashAt = bigLeanSince; crashKind = "Motor yere yattı"; bigLeanSince = 0L; triggerCrash(countdownSec) }
         } else bigLeanSince = 0L
     }
 
     private fun triggerCrash(sec: Int) {
+        holdWake(); saveLive()
+        val at = crashAt; val kind = crashKind
+        com.motoplay.app.cam.Dashcam.protectCurrent()
+        scope.launch { delay((at + 16_000 - System.currentTimeMillis()).coerceAtLeast(0)); BlackBox.save(filesDir, at, kind) }
         RideRepo.update { it.copy(crashCountdown = sec, crashSent = false) }
         RideRepo.alert("Düşme algılandı!", AlertKind.DANGER)
         Speaker.say("Düşme algılandı. İyiyseniz ekrandaki iptal düğmesine basın.", force = true)
@@ -817,19 +941,8 @@ class RideService : Service(), SensorEventListener, LocationListener {
     }
 
     private fun sendSos() {
-        val s = RideRepo.state.value
-        val st = Store.settings.value
-        val link = if (s.lat.isNaN()) "(konum alınamadı)" else Geo.mapsLink(s.lat, s.lon)
-        val text = "${st.sosMessage} $link"
-        var sent = 0
-        st.emergencyContacts.forEach { if (Sms.send(this, it.phone, text)) sent++ }
         RideRepo.update { it.copy(crashSent = true) }
-        if (sent > 0) {
-            RideRepo.alert("Acil durum SMS'i $sent kişiye gönderildi", AlertKind.DANGER)
-            Speaker.say("Acil durum mesajı gönderildi", force = true)
-        } else {
-            RideRepo.alert("SMS gönderilemedi! Acil kişi ve SMS iznini kontrol et.", AlertKind.DANGER)
-        }
+        Sos.send(this)
     }
 
     private fun vibrate() {
@@ -843,7 +956,7 @@ class RideService : Service(), SensorEventListener, LocationListener {
 
     private fun startDestination(p: Place, record: Boolean, via: List<Place> = emptyList()) {
         routeJob?.cancel()
-        routePts = emptyList(); steps = emptyList(); routeAt = 0L; routeFetchedRemaining = 0.0; distSinceRoute = 0.0
+        routePts = emptyList(); steps = emptyList(); tracker = null; wxSpoken.clear(); routeAt = 0L; routeFetchedRemaining = 0.0; distSinceRoute = 0.0
         warnedCurves.clear()
         RideRepo.update { it.copy(destination = p, waypoints = via, route = emptyList(), destRemainingM = null, destEtaMs = null, routeLoading = true, nav = null) }
         if (record) {
@@ -858,16 +971,16 @@ class RideService : Service(), SensorEventListener, LocationListener {
             RideRepo.Command.StartRecording -> startRecording(auto = false)
             RideRepo.Command.StopRecording -> stopRecording(save = true)
             RideRepo.Command.CalibrateLean -> {
-                val raw = leanRaw
+                val raw = leanEst.tiltRaw
                 Store.updateSettings { it.copy(leanOffset = raw) }
-                leanSmooth = 0f
+                leanSmooth = 0f; leanEst.reset()
                 RideRepo.alert("Yatış açısı sıfırlandı")
             }
             RideRepo.Command.ResetMaxLean -> RideRepo.update { it.copy(sessionMaxLeft = 0f, sessionMaxRight = 0f) }
             RideRepo.Command.ArmZeroTo100 -> {
-                zeroReady = smoothedSpeed < 3f
+                zero.reset()
                 RideRepo.update { it.copy(zeroState = ZeroState.ARMED, zeroResultMs = 0L) }
-                if (!zeroReady) RideRepo.alert("Ölçüm için önce tamamen dur", AlertKind.INFO)
+                if (smoothedSpeed >= 3f) RideRepo.alert("Ölçüm için önce tamamen dur", AlertKind.INFO)
             }
             RideRepo.Command.CancelZeroTo100 -> RideRepo.update { it.copy(zeroState = ZeroState.IDLE) }
             RideRepo.Command.CancelCrash -> {
@@ -877,7 +990,6 @@ class RideService : Service(), SensorEventListener, LocationListener {
                 runCatching { getSystemService(NotificationManager::class.java).cancel(77) }
             }
             RideRepo.Command.TestCrash -> { crashTest = true; RideRepo.update { it.copy(crashCountdown = 10) }; vibrate() }
-            RideRepo.Command.SendSosNow -> sendSos()
             RideRepo.Command.SaveParking -> saveParking(auto = false)
             RideRepo.Command.SetLapLine -> {
                 val s = RideRepo.state.value
@@ -904,7 +1016,7 @@ class RideService : Service(), SensorEventListener, LocationListener {
             }
             RideRepo.Command.ClearDestination -> {
                 routeJob?.cancel()
-                routePts = emptyList(); steps = emptyList()
+                routePts = emptyList(); steps = emptyList(); tracker = null
                 RideRepo.update { it.copy(destination = null, waypoints = emptyList(), curveAheadM = null, route = emptyList(), destRemainingM = null, destEtaMs = null, routeLoading = false, nav = null) }
                 Speaker.say("Navigasyon sonlandırıldı")
             }

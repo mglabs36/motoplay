@@ -58,6 +58,17 @@ data class Weather(
     }
 }
 
+/** Rotada, geçilecek saate göre beklenen hava. */
+data class RouteWx(val distM: Double, val etaMs: Long, val lat: Double, val lon: Double, val tempC: Float, val code: Int, val rainProb: Int, val precipMm: Float, val gustKmh: Float) {
+    val bad: String? get() = when {
+        code in 71..77 || code in 85..86 || tempC <= 1f -> "Kar / buz riski"
+        code >= 95 -> "Fırtına"
+        precipMm >= 0.3f || (code in 51..82 && rainProb >= 50) -> "Yağmur"
+        gustKmh >= 55f -> "Kuvvetli rüzgar"
+        else -> null
+    }
+}
+
 data class Poi(val name: String, val lat: Double, val lon: Double, val distanceM: Float, val kind: String)
 
 data class RideState(
@@ -93,6 +104,10 @@ data class RideState(
     // Güvenlik
     val crashCountdown: Int? = null,
     val crashSent: Boolean = false,
+    // Yol koşulu
+    val risk: RoadRisk = RoadRisk.NONE,
+    val crosswindKmh: Float = 0f,
+    val routeWx: List<RouteWx> = emptyList(),
     // Uyarılar
     val alert: RideAlert? = null,
     val serviceRunning: Boolean = false,
@@ -145,7 +160,6 @@ object RideRepo {
         data object CancelZeroTo100 : Command
         data object CancelCrash : Command
         data object TestCrash : Command
-        data object SendSosNow : Command
         data object SaveParking : Command
         data object SetLapLine : Command
         data object StopLaps : Command
@@ -162,7 +176,11 @@ object RideRepo {
     private val _commands = MutableStateFlow<List<Command>>(emptyList())
     val commands: StateFlow<List<Command>> = _commands.asStateFlow()
 
-    fun send(c: Command) = _commands.update { it + c }
+    fun send(c: Command) { lastSendAt = System.currentTimeMillis(); _commands.update { it + c } }
+
+    /** Servis kapalıyken gelen, 20 sn'den eski istekleri atar. */
+    fun dropStale() { if (System.currentTimeMillis() - lastSendAt > 20_000) _commands.value = emptyList() }
+    @Volatile private var lastSendAt = 0L
 
     fun drain(): List<Command> {
         var out: List<Command> = emptyList()

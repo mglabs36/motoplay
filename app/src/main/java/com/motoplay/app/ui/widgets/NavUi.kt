@@ -91,10 +91,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.arrowHead(tip: Offs
 @Composable
 fun NavBanner(g: NavGuide, modifier: Modifier = Modifier, big: Boolean = false) {
     val p = LocalPalette.current
-    val bg = if (g.offRoute) Brush.verticalGradient(listOf(Color(0xFFB26A00), Color(0xFF7A4800)))
-    else Brush.verticalGradient(listOf(lerpColor(Color(0xFF1E8E3E), Color.White, 0.05f), Color(0xFF15692D)))
+    val bg = if (g.offRoute) Color(0xFF9A5B00) else Color(0xFF17703A)
     Row(
-        modifier.clip(RoundedCornerShape(if (big) 26.dp else 18.dp)).background(bg).border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(if (big) 26.dp else 18.dp))
+        modifier.clip(RoundedCornerShape(if (big) 20.dp else 14.dp)).background(bg)
             .padding(horizontal = if (big) 18.dp else 12.dp, vertical = if (big) 14.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -102,8 +101,8 @@ fun NavBanner(g: NavGuide, modifier: Modifier = Modifier, big: Boolean = false) 
         Spacer(Modifier.width(if (big) 16.dp else 10.dp))
         Column(Modifier.weight(1f, fill = false)) {
             Text(if (g.offRoute) "Rotadan çıktın" else NavText.distText(g.distToStepM), color = Color.White,
-                fontSize = if (big) 44.sp else 26.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, lineHeight = if (big) 46.sp else 28.sp)
-            Text(g.instruction, color = Color.White, fontSize = if (big) 20.sp else 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                fontSize = if (big) 44.sp else 26.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, lineHeight = if (big) 46.sp else 28.sp)
+            Text(g.instruction, color = Color.White, fontSize = if (big) 20.sp else 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (g.street.isNotBlank()) Text(g.street, color = Color.White.copy(alpha = 0.8f), fontSize = if (big) 16.sp else 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

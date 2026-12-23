@@ -97,7 +97,7 @@ fun DriveScreen() {
                 s.waypoints.map { com.motoplay.app.ui.map.MapPin(it, com.motoplay.app.ui.map.PinKind.POI) } +
                 group.members.map { com.motoplay.app.ui.map.MapPin(com.motoplay.app.data.Place(it.name, it.lat, it.lon), com.motoplay.app.ui.map.PinKind.FRIEND) },
             route = route)
-        com.motoplay.app.ui.map.MapCredit(Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 100.dp))
+        com.motoplay.app.ui.map.MapCredit(Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 92.dp))
         if (s.lat.isNaN()) Box(Modifier.align(Alignment.Center).clip(RoundedCornerShape(16.dp)).background(p.surface).padding(16.dp)) { Text("Konum bekleniyor…", color = p.text) }
 
         // Üst: manevra
@@ -107,20 +107,20 @@ fun DriveScreen() {
                 g != null -> {
                     NavBanner(g, Modifier.fillMaxWidth(), big = true)
                     g.nextInstruction?.let { nx ->
-                        Row(Modifier.padding(top = 6.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF15692D).copy(alpha = 0.92f))
+                        Row(Modifier.padding(top = 6.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF125C2F))
                             .padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("Sonra", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
                             Spacer(Modifier.width(8.dp))
                             com.motoplay.app.ui.widgets.ManeuverArrow(g.nextType ?: "turn", g.nextModifier, null, 22.dp)
                             Spacer(Modifier.width(6.dp))
-                            Text(nx, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(nx, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
                     }
                 }
                 s.routeLoading -> Row(Modifier.clip(RoundedCornerShape(18.dp)).background(p.surface.copy(alpha = 0.95f)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(26.dp), color = p.accent, strokeWidth = 3.dp)
                     Spacer(Modifier.width(12.dp))
-                    Text("Rota hesaplanıyor…", color = p.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("Rota hesaplanıyor…", color = p.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 }
                 else -> {}
             }
@@ -128,23 +128,30 @@ fun DriveScreen() {
                 Row(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFFFB300)).padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.TurnSlightRight, null, tint = Color.Black)
-                    Text("  Keskin viraj • ${d.roundToInt()} m", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                    Text("  Keskin viraj • ${d.roundToInt()} m", color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 }
             }
             s.cameraDistanceM?.let { d ->
                 Row(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).background(p.danger).padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.CameraAlt, null, tint = Color.White)
-                    Text("  Hız kamerası • ${d.roundToInt()} m", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                    Text("  Hız kamerası • ${d.roundToInt()} m", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 }
             }
             if (s.waypoints.isNotEmpty()) Text("Durak: ${s.waypoints.first().name}" + (if (s.waypoints.size > 1) " (+${s.waypoints.size - 1})" else ""),
-                color = p.text, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                color = p.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(p.surface.copy(alpha = 0.92f)).padding(horizontal = 12.dp, vertical = 6.dp))
             when {
                 s.nav != null || s.routeLoading -> {}
-                dest == null -> Text("Navigasyon bitti", color = p.text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                dest == null -> Text("Navigasyon bitti", color = p.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(p.surface).padding(16.dp))
+            }
+            // rota üstünde beklenen ilk kötü hava
+            s.routeWx.firstOrNull { it.bad != null }?.let { w ->
+                Row(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(p.surface.copy(alpha = 0.95f)).clickable { a.open(Screen.Weather) }.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(com.motoplay.app.ui.widgets.weatherIcon(w.code), null, tint = p.warn, modifier = Modifier.size(20.dp))
+                    Text("  ${w.bad}, ${(w.distM / 1000).roundToInt()} km sonra", color = p.text, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+                }
             }
         }
         // Sağ: hız ve sınır
@@ -153,12 +160,12 @@ fun DriveScreen() {
             Box(Modifier.size(92.dp).clip(CircleShape).background(p.surface.copy(alpha = 0.95f)).border(3.dp, if (s.overLimit) p.danger else p.stroke, CircleShape),
                 contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${s.speedKmh.roundToInt()}", color = if (s.overLimit) p.danger else p.text, fontSize = 36.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, lineHeight = 36.sp)
-                    Text("KM/SA", color = p.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("${s.speedKmh.roundToInt()}", color = if (s.overLimit) p.danger else p.text, fontSize = 36.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, lineHeight = 36.sp)
+                    Text("km/sa", color = p.muted, fontSize = 13.sp)
                 }
             }
             s.speedLimit?.let { LimitSign(it, Modifier.size(64.dp)) }
-            RoundIconButton(if (s.navVoice) Icons.AutoMirrored.Filled.VolumeUp else Icons.Filled.VolumeOff, size = 58.dp, desc = "Ses") { RideRepo.send(RideRepo.Command.ToggleNavVoice) }
+            if (!landscape) RoundIconButton(if (s.navVoice) Icons.AutoMirrored.Filled.VolumeUp else Icons.Filled.VolumeOff, size = 58.dp, desc = "Ses") { RideRepo.send(RideRepo.Command.ToggleNavVoice) }
             RoundIconButton(Icons.Filled.AddLocationAlt, size = 58.dp, desc = "Durak ekle") { a.open(Screen.Navigation) }
             RoundIconButton(if (overview || !ms.follow) Icons.Filled.MyLocation else Icons.Filled.ZoomOutMap, size = 58.dp, desc = "Genel bakış",
                 filled = overview || !ms.follow) { if (overview || !ms.follow) { overview = false; ms.recenter() } else overview = true }
@@ -178,9 +185,10 @@ fun DriveScreen() {
                 DriveStat(s.destEtaMs?.let { Fmt.time(it) } ?: "--:--", "varış", p.text)
             }
             Spacer(Modifier.width(14.dp))
+            if (landscape) { RoundIconButton(if (s.navVoice) Icons.AutoMirrored.Filled.VolumeUp else Icons.Filled.VolumeOff, size = 56.dp, desc = "Ses") { RideRepo.send(RideRepo.Command.ToggleNavVoice) }; Spacer(Modifier.width(8.dp)) }
             if (dest != null) RoundIconButton(Icons.Filled.Map, size = 56.dp, desc = "Google Haritalar") { Nav.navigate(ctx, dest.lat, dest.lon) }
         }
-        if (s.navRecording || s.recording) Pill("REC • %.1f km".format(s.distanceM / 1000), p.danger, Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 96.dp), filled = true)
+        if (s.navRecording || s.recording) Pill("Kayıt %.1f km".format(s.distanceM / 1000), p.danger, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 100.dp), filled = true)
     }
     if (confirmEnd) AlertDialog(onDismissRequest = { confirmEnd = false },
         title = { Text("Navigasyon bitirilsin mi?") },
@@ -202,8 +210,8 @@ fun DriveScreen() {
 private fun DriveStat(value: String, unit: String, color: Color) {
     val p = LocalPalette.current
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, color = color, fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, lineHeight = 30.sp, maxLines = 1)
-        Text(unit.uppercase(), color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Text(value, color = color, fontSize = 30.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, lineHeight = 30.sp, maxLines = 1)
+        Text(unit, color = p.muted, fontSize = 14.sp)
     }
 }
 
@@ -228,25 +236,26 @@ fun WeatherScreen() {
         }
     }) {
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = p.accent)
+        RouteWeatherGroup()
         if (w == null) { EmptyHint("Hava durumu bekleniyor. Konum ve internet gerekli.", Icons.Filled.Cloud); return@ScreenScaffold }
         // Üst kart
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
-            .background(Brush.linearGradient(listOf(p.accent.copy(alpha = 0.28f), p.surface2, p.surface))).border(1.dp, p.stroke, RoundedCornerShape(26.dp)).padding(20.dp),
+            .background(p.surface).border(1.dp, p.stroke, RoundedCornerShape(26.dp)).padding(20.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Icon(weatherIcon(w.code), null, tint = p.accent, modifier = Modifier.size(90.dp))
+            Icon(weatherIcon(w.code), null, tint = p.text, modifier = Modifier.size(64.dp))
             Spacer(Modifier.width(18.dp))
             Column(Modifier.weight(1f)) {
-                Text("${w.tempC.roundToInt()}°", color = p.text, fontSize = 72.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont, lineHeight = 72.sp)
+                Text("${w.tempC.roundToInt()}°", color = p.text, fontSize = 72.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont, lineHeight = 72.sp)
                 Text(OsmApi.weatherText(w.code) + " • Hissedilen ${w.feelsC.roundToInt()}°", color = p.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 w.daily.firstOrNull()?.let { Text("En yüksek ${it.maxC.roundToInt()}° • En düşük ${it.minC.roundToInt()}°", color = p.muted, fontSize = 14.sp) }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 val c = when { w.rideScore >= 75 -> p.good; w.rideScore >= 50 -> p.warn; else -> p.danger }
                 Box(Modifier.size(86.dp).clip(CircleShape).border(6.dp, c, CircleShape), contentAlignment = Alignment.Center) {
-                    Text("${w.rideScore}", color = c, fontSize = 32.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
+                    Text("${w.rideScore}", color = c, fontSize = 32.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
                 }
                 Spacer(Modifier.height(6.dp))
-                Text(w.rideText, color = c, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text(w.rideText, color = c, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             }
         }
         // Detay ızgarası
@@ -278,13 +287,13 @@ fun WeatherScreen() {
                 .horizontalScroll(rememberScrollState()).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 w.hourly.forEachIndexed { i, h ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(54.dp)) {
-                        Text(if (i == 0) "Şimdi" else SimpleDateFormat("HH:mm", trLocale).format(Date(h.time)), color = p.muted, fontSize = 12.sp)
+                        Text(if (i == 0) "Şimdi" else SimpleDateFormat("HH:mm", trLocale).format(Date(h.time)), color = p.muted, fontSize = 13.sp)
                         Spacer(Modifier.height(6.dp))
                         Icon(weatherIcon(h.code), null, tint = p.accent, modifier = Modifier.size(26.dp))
                         Spacer(Modifier.height(6.dp))
-                        Text("${h.tempC.roundToInt()}°", color = p.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
-                        Text("%${h.rainProb}", color = if (h.rainProb >= 50) p.warn else p.muted, fontSize = 11.sp)
-                        Text("${h.windKmh.roundToInt()}", color = p.muted, fontSize = 10.sp)
+                        Text("${h.tempC.roundToInt()}°", color = p.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
+                        Text("%${h.rainProb}", color = if (h.rainProb >= 50) p.warn else p.muted, fontSize = 13.sp)
+                        Text("${h.windKmh.roundToInt()}", color = p.muted, fontSize = 13.sp)
                     }
                 }
             }
@@ -301,12 +310,12 @@ fun WeatherScreen() {
                         Text("${d.windMax.roundToInt()} km/sa", color = p.muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
                         Text("${d.minC.roundToInt()}°", color = p.muted, fontSize = 17.sp, fontFamily = p.digitFont)
                         Text("  /  ", color = p.muted)
-                        Text("${d.maxC.roundToInt()}°", color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = p.digitFont)
+                        Text("${d.maxC.roundToInt()}°", color = p.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
                     }
                 }
             }
         }
-        Text("Kaynak: Open-Meteo. Sürüş puanı sıcaklık, yağış, rüzgar ve görüşe göre hesaplanır.", color = p.muted, fontSize = 12.sp)
+        Text("Kaynak: Open-Meteo. Sürüş puanı sıcaklık, yağış, rüzgar ve görüşe göre hesaplanır.", color = p.muted, fontSize = 13.sp)
     }
 }
 
@@ -339,10 +348,10 @@ fun NotificationsScreen() {
                     if (ic != null) Image(ic.asImageBitmap(), null, Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)))
                     Spacer(Modifier.width(8.dp))
                     Text(n.appName, color = p.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text(Fmt.time(n.time), color = p.muted, fontSize = 12.sp)
+                    Text(Fmt.time(n.time), color = p.muted, fontSize = 13.sp)
                 }
                 Spacer(Modifier.height(6.dp))
-                Text(n.title, color = p.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(n.title, color = p.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(n.text, color = p.text.copy(alpha = 0.85f), fontSize = 15.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BigButton("Aç", Icons.Filled.OpenInNew, height = 46.dp, filled = false) { NotifHub.open(ctx, n) }
@@ -364,7 +373,7 @@ fun QuickReplyDialog(n: com.motoplay.app.media.InAppNotif, onDismiss: () -> Unit
     com.motoplay.app.ui.Dialog(onDismiss) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(p.bg).border(1.dp, p.stroke, RoundedCornerShape(26.dp)).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("${n.title} kişisine yanıt", color = p.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${n.title} kişisine yanıt", color = p.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             presets.forEach { t ->
                 BigButton(t, Icons.AutoMirrored.Filled.Send, Modifier.fillMaxWidth(), filled = false, height = 52.dp) {
                     if (NotifHub.reply(ctx, n, t)) ctx.toast("Gönderildi") else ctx.toast("Gönderilemedi")
@@ -408,7 +417,7 @@ fun NotifAppsScreen() {
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(app.name, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                        if (app.pkg in NotifHub.suggested) Text("Önerilen", color = p.accent, fontSize = 12.sp)
+                        if (app.pkg in NotifHub.suggested) Text("Önerilen", color = p.accent, fontSize = 13.sp)
                     }
                     Switch(checked = on, onCheckedChange = { v -> Store.updateSettings { it.copy(notifApps = if (v) it.notifApps + app.pkg else it.notifApps - app.pkg) } },
                         colors = SwitchDefaults.colors(checkedTrackColor = p.accent, checkedThumbColor = p.onAccent, uncheckedTrackColor = p.track, uncheckedBorderColor = p.track))
@@ -446,7 +455,7 @@ fun MusicScreen() {
         }
     }
     val info: @Composable (Boolean) -> Unit = { center ->
-        Text(if (np.hasMedia) np.title else "Müzik çalmıyor", color = p.text, fontSize = if (landscape) 28.sp else 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+        Text(if (np.hasMedia) np.title else "Müzik çalmıyor", color = p.text, fontSize = if (landscape) 28.sp else 30.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
             textAlign = if (center) TextAlign.Center else TextAlign.Start,
             modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2000))
         Text(listOf(np.artist, np.album).filter { it.isNotBlank() }.joinToString(" • ").ifBlank {
@@ -456,8 +465,7 @@ fun MusicScreen() {
     }
     val progress: @Composable () -> Unit = {
         if (np.durationMs > 0) {
-            Slider(value = (pos.toFloat() / np.durationMs).coerceIn(0f, 1f), onValueChange = { MediaHub.seekTo((it * np.durationMs).toLong()) },
-                colors = SliderDefaults.colors(thumbColor = p.accent, activeTrackColor = p.accent, inactiveTrackColor = p.track))
+            MotoSlider((pos.toFloat() / np.durationMs).coerceIn(0f, 1f), { MediaHub.seekTo((it * np.durationMs).toLong()) })
             Row(Modifier.fillMaxWidth()) {
                 Text(Fmt.duration(pos), color = p.muted, fontFamily = p.digitFont, modifier = Modifier.weight(1f))
                 Text("-" + Fmt.duration((np.durationMs - pos).coerceAtLeast(0)), color = p.muted, fontFamily = p.digitFont)
@@ -477,7 +485,7 @@ fun MusicScreen() {
     }
     val sources: @Composable () -> Unit = {
         if (apps.isNotEmpty()) Column {
-            Text("MÜZİK KAYNAĞI • dokun: çal • basılı tut: uygulamayı aç", color = p.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp,
+            Text("Müzik kaynağı (dokun: çal, basılı tut: uygulamayı aç)", color = p.muted, fontSize = 13.sp,
                 modifier = Modifier.padding(start = 20.dp, bottom = 6.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 apps.forEach { app ->
@@ -492,7 +500,7 @@ fun MusicScreen() {
                             else Icon(Icons.Filled.LibraryMusic, null, tint = p.accent)
                         }
                         Spacer(Modifier.height(4.dp))
-                        Text(app.name, color = if (sel) p.accent else p.text, fontSize = 12.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                        Text(app.name, color = if (sel) p.accent else p.text, fontSize = 13.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                     }
                 }
@@ -510,7 +518,7 @@ fun MusicScreen() {
                 RoundIconButton(Icons.AutoMirrored.Filled.ArrowBack, size = 52.dp, desc = "Geri") { a.back() }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("ŞİMDİ ÇALIYOR", color = p.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+                    Text("Şimdi çalıyor", color = p.muted, fontSize = 14.sp)
                     com.motoplay.app.ui.widgets.AppChip(np.pkg, np.appName.ifBlank { "Müzik" }, p.accent)
                 }
                 if (np.pkg != null) RoundIconButton(Icons.Filled.OpenInNew, size = 52.dp, desc = "Uygulamayı aç") { Nav.openApp(ctx, np.pkg) }
@@ -543,11 +551,11 @@ fun MusicScreen() {
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.AutoMirrored.Filled.VolumeDown, null, tint = p.muted)
-                        Slider(value = vol, onValueChange = { v ->
+                        MotoSlider(vol, onValueChange = { v ->
                             vol = v
                             val am = ctx.getSystemService(android.media.AudioManager::class.java)
                             am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (v * am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)).roundToInt(), 0)
-                        }, modifier = Modifier.weight(1f).padding(horizontal = 8.dp), colors = SliderDefaults.colors(thumbColor = p.text, activeTrackColor = p.text, inactiveTrackColor = p.track))
+                        }, modifier = Modifier.weight(1f).padding(horizontal = 8.dp), color = p.text)
                         Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = p.muted)
                     }
                 }
@@ -582,7 +590,7 @@ fun BikeProfileScreen() {
         ScreenScaffold("Motorum", onBack = a.back) {
             Column(Modifier.fillMaxWidth().padding(top = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Filled.TwoWheeler, null, tint = p.accent, modifier = Modifier.size(96.dp))
-                Text("Motorunu ekle", color = p.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Motorunu ekle", color = p.text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
                 Text("Marka, model, yıl, fotoğraf ve kilometre bilgilerini gir; yakıt ve bakım takibi bunlara göre çalışsın.", color = p.muted, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))
                 BigButton("Motor bilgilerini gir", Icons.Filled.Add) { a.open(Screen.BikeEdit) }
             }
@@ -602,7 +610,7 @@ fun BikeProfileScreen() {
                 }
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent, p.bg), startY = 0f)))
                 Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
-                    Text(st.bikeName, color = p.text, fontSize = 38.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(st.bikeName, color = p.text, fontSize = 38.sp, fontWeight = FontWeight.SemiBold)
                     Text(listOf(st.bikeModel, st.bikeYear).filter { it.isNotBlank() }.joinToString(" • "), color = p.text.copy(alpha = 0.8f), fontSize = 18.sp)
                 }
             }
@@ -629,6 +637,7 @@ fun BikeProfileScreen() {
                         Icon(Icons.Filled.ChevronRight, null, tint = p.muted)
                     }
                     SettingRow("Yakıt defteri", "${fuel.size} kayıt", Icons.Filled.LocalGasStation, onClick = { a.open(Screen.Fuel) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
+                    SettingRow("Garaj", "Motor ekle ya da değiştir", Icons.Filled.Garage, onClick = { a.open(Screen.Garage) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
                     SettingRow("Sürüşlerim", "${trips.size} sürüş", Icons.Filled.Timeline, onClick = { a.open(Screen.Trips) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
                 }
                 Spacer(Modifier.height(30.dp))
@@ -720,23 +729,23 @@ fun AboutScreen() {
     val p = LocalPalette.current
     val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
     ScreenScaffold("Hakkında", onBack = a.back) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(p.accent.copy(alpha = 0.25f), p.surface)))
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(p.surface)
             .border(1.dp, p.stroke, RoundedCornerShape(26.dp)).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.motoplay_logo), null, modifier = Modifier.size(120.dp).clip(RoundedCornerShape(26.dp)))
             Spacer(Modifier.width(18.dp))
             Column {
-                Text("MotoPlay", color = p.text, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+                Text("MotoPlay", color = p.text, fontSize = 34.sp, fontWeight = FontWeight.SemiBold)
                 Text("Sürüm $version", color = p.muted, fontSize = 16.sp)
                 Spacer(Modifier.height(6.dp))
                 Text("Motosikletler için akıllı sürüş paneli", color = p.text, fontSize = 16.sp)
                 Spacer(Modifier.height(10.dp))
-                Row(Modifier.clip(RoundedCornerShape(50)).background(p.accent.copy(alpha = 0.16f)).padding(horizontal = 14.dp, vertical = 8.dp),
+                Row(Modifier.clip(RoundedCornerShape(12.dp)).background(p.surface2).padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Code, null, tint = p.accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Column {
-                        Text("GELİŞTİRİCİ", color = p.accent.copy(alpha = 0.8f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                        Text("MGLabs by Mahsun", color = p.accent, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, softWrap = true)
+                        Text("Geliştirici", color = p.muted, fontSize = 13.sp)
+                        Text("MGLabs by Mahsun", color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, softWrap = true)
                     }
                 }
             }
@@ -753,11 +762,14 @@ fun AboutScreen() {
                 Triple(Icons.Filled.Notifications, "Bildirimler", "Seçtiğin uygulamaların bildirimleri ve hızlı yanıt"),
                 Triple(Icons.Filled.Warning, "Güvenlik", "Düşme algılama, acil SMS, hız sınırı / kamera / yağmur uyarıları"),
                 Triple(Icons.Filled.Cloud, "Hava durumu", "Saatlik ve 7 günlük tahmin, sürüş uygunluk puanı"),
+                Triple(Icons.Filled.Videocam, "Yol kamerası", "Parça parça kayıt, hız ve konum yazısı, kaza anında koruma"),
+                Triple(Icons.Filled.Bluetooth, "Motor verisi", "OBD adaptöründen devir, hararet ve arıza kodu"),
+                Triple(Icons.Filled.DownloadForOffline, "Çevrimdışı", "Türkiye haritası ve hız kamerası listesi internetsiz çalışır"),
                 Triple(Icons.Filled.TwoWheeler, "Motor takibi", "Yakıt defteri, bakım hatırlatıcıları, kilometre sayacı"),
             ).forEach { (ic, t, d) -> SettingRow(t, d, ic) }
         }
         SettingsGroup("Gizlilik") {
-            SettingRow("Verilerin telefonunda kalır", "Sürüşler, ayarlar ve kayıtlar sadece bu cihazda saklanır; hesap veya sunucu yoktur.", Icons.Filled.Lock)
+            SettingRow("Verilerin telefonunda kalır", "Sürüşler, ayarlar ve kayıtlar sadece bu cihazda saklanır; hesap veya sunucu yoktur. Grup sürüşünde konumlar grup koduyla şifrelenip ntfy.sh üzerinden iletilir.", Icons.Filled.Lock)
             SettingRow("İnternet kullanımı", "Harita, rota, hız sınırı ve hava durumu için konumun yalnızca ilgili açık servislere gönderilir.", Icons.Filled.Public)
         }
         SettingsGroup("Kullanılan servisler ve lisanslar") {
@@ -766,11 +778,12 @@ fun AboutScreen() {
             SettingRow("Open-Meteo", "Hava durumu (CC BY 4.0)", Icons.Filled.Cloud)
             SettingRow("Photon / Nominatim", "Adres ve yer arama", Icons.Filled.Search)
             SettingRow("Barlow ve Rajdhani yazı tipleri", "SIL Open Font License", Icons.Filled.TextFields)
+            SettingRow("mapsforge", "Çevrimdışı harita çizimi ve harita dosyası (LGPL 3.0, veri ODbL)", Icons.Filled.Map)
             SettingRow("osmdroid, Jetpack Compose", "Apache 2.0", Icons.Filled.Code)
         }
         Text("Uyarı: Sürüş sırasında ekranla etkileşimi en aza indir. Hız sınırı, kamera, rota ve düşme algılama yardımcı özelliklerdir; doğrulukları garanti edilmez. Trafik kurallarına her zaman uy.",
-            color = p.muted, fontSize = 12.sp, textAlign = TextAlign.Center)
-        Text("© ${SimpleDateFormat("yyyy", Locale.US).format(Date())} MGLabs by Mahsun", color = p.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            color = p.muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+        Text("© ${SimpleDateFormat("yyyy", Locale.US).format(Date())} MGLabs by Mahsun", color = p.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
     }
 }

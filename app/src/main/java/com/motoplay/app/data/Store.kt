@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.motoplay.app.ride.OdoMath
+import com.motoplay.app.ride.RideRepo
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -56,6 +58,11 @@ object Store {
 
         // v4: yön kilidi artık otomatik değil, elle açılır
         if (_settings.value.settingsVersion < 4) _settings.value = _settings.value.copy(settingsVersion = 4, autoLandscapeLock = false, orientationLock = 0)
+
+        // v6: sağ/sol yatış yönü düzeltildi; eski "ters çevir" telafisi artık gerekmez
+        if (_settings.value.settingsVersion < 6) _settings.value = _settings.value.copy(settingsVersion = 6, leanInvert = false, leanOffset = -_settings.value.leanOffset)
+        if (_settings.value.bikeId.isBlank()) _settings.value = _settings.value.copy(bikeId = newId())
+        _garage.value = prefs.getString("garage", null)?.let { runCatching { garageFrom(JSONArray(it)) }.getOrNull() } ?: emptyList()
 
         _fuel.value = prefs.getString("fuel", null)?.let { runCatching { Json.fuel(JSONArray(it)) }.getOrNull() } ?: emptyList()
         _maint.value = prefs.getString("maint", null)?.let { runCatching { Json.maint(JSONArray(it)) }.getOrNull() }
@@ -118,12 +125,88 @@ object Store {
 
     // ---------------- Kilometre sayacı ----------------
     /** Motorun güncel km'si: kullanıcının girdiği değer + o andan sonra GPS ile ölçülen mesafe. */
-    fun odometerKm(liveExtraM: Double = 0.0): Double {
+    fun odometerKm(liveExtraM: Double = liveM()): Double {
         val s = _settings.value
-        return s.odoBaseKm + (s.totalTrackedM + liveExtraM - s.odoBaseTrackedM) / 1000.0
+        return OdoMath.km(s.odoBaseKm, s.odoBaseTrackedM, s.totalTrackedM, liveExtraM)
     }
 
-    fun setOdometer(km: Double) = updateSettings { it.copy(odoBaseKm = km, odoBaseTrackedM = it.totalTrackedM) }
+    /** Süren kaydın henüz toplama eklenmemiş mesafesi. */
+    fun liveM(): Double = RideRepo.state.value.let { if (it.recording) it.distanceM else 0.0 }
+
+    /** Kayıt sürerken de doğru çalışır: o ana kadarki canlı mesafe yeni değere zaten dahildir. */
+    fun setOdometer(km: Double) { val live = liveM(); updateSettings { it.copy(odoBaseKm = km, odoBaseTrackedM = it.totalTrackedM + live) } }
+
+    /** Kaydedilmeyecek kadar kısa sürüşün mesafesi sayaçtan düşmesin. */
+    fun addTracked(m: Double) = updateSettings { it.copy(totalTrackedM = it.totalTrackedM + m) }
+
+    // ---------------- Garaj (birden fazla motor) ----------------
+    private val _garage = MutableStateFlow<List<GarageBike>>(emptyList())
+    /** Etkin olmayan motorlar. */
+    val garage: StateFlow<List<GarageBike>> = _garage.asStateFlow()
+
+    private fun garageFrom(a: JSONArray) = (0 until a.length()).map { val o = a.getJSONObject(it)
+        GarageBike(o.getString("id"), o.optString("name"), o.optString("model"), o.optDouble("odoKm", 0.0), o.getJSONObject("data").toString()) }
+
+    private fun garageJson() = JSONArray().apply { _garage.value.forEach { b ->
+        put(JSONObject().put("id", b.id).put("name", b.name).put("model", b.model).put("odoKm", b.odoKm).put("data", JSONObject(b.data))) } }
+
+    private fun saveGarage() = prefs.edit().putString("garage", garageJson().toString()).apply()
+
+    private val bikeKeys = listOf("bikeName", "bikeModel", "bikeYear", "bikePhotoPath", "tankLiters", "odoBaseKm", "odoBaseTrackedM", "totalTrackedM",
+        "tripAResetM", "tripAResetAt", "tripBResetM", "tripBResetAt", "docs", "expenses", "obdAddress", "obdName", "bikeId")
+
+    private fun snapshotBike(): GarageBike {
+        val s = _settings.value
+        val all = Json.settings(s)
+        val keep = JSONObject().apply { bikeKeys.forEach { k -> if (all.has(k)) put(k, all.get(k)) } }
+        val data = JSONObject().put("settings", keep).put("fuel", Json.fuel(_fuel.value)).put("maint", Json.maint(_maint.value))
+        return GarageBike(s.bikeId, s.bikeName, s.bikeModel, odometerKm(0.0), data.toString())
+    }
+
+    private fun loadBike(b: GarageBike) {
+        val d = JSONObject(b.data); val bs = d.getJSONObject("settings")
+        val merged = Json.settings(_settings.value).apply { bikeKeys.forEach { k -> if (bs.has(k)) put(k, bs.get(k)) else remove(k) } }
+        updateSettings { Json.settings(merged) }
+        setFuel(Json.fuel(d.optJSONArray("fuel") ?: JSONArray()))
+        setMaint(Json.maint(d.optJSONArray("maint") ?: JSONArray()))
+    }
+
+    /** Motoru değiştirir. Kayıt sürerken izin verilmez (mesafe yanlış motora yazılmasın). */
+    @Synchronized
+    fun switchBike(id: String): Boolean {
+        if (RideRepo.state.value.recording) return false
+        val target = _garage.value.firstOrNull { it.id == id } ?: return false
+        val cur = snapshotBike()
+        _garage.value = _garage.value.filter { it.id != id } + cur
+        saveGarage()
+        loadBike(target)
+        return true
+    }
+
+    @Synchronized
+    fun addBike(name: String, model: String, odoKm: Double): Boolean {
+        if (RideRepo.state.value.recording) return false
+        _garage.value = _garage.value + snapshotBike(); saveGarage()
+        updateSettings { it.copy(bikeId = newId(), bikeName = name, bikeModel = model, bikeYear = "", bikePhotoPath = null, tankLiters = 14f,
+            odoBaseKm = odoKm, odoBaseTrackedM = 0.0, totalTrackedM = 0.0, tripAResetM = 0.0, tripAResetAt = 0L, tripBResetM = 0.0, tripBResetAt = 0L,
+            docs = emptyList(), expenses = emptyList(), obdAddress = null, obdName = null) }
+        setFuel(emptyList()); setMaint(Defaults.maintenance())
+        return true
+    }
+
+    @Synchronized
+    fun removeBike(id: String) { _garage.value = _garage.value.filter { it.id != id }; saveGarage() }
+
+    fun bikeName(id: String): String? = if (id.isBlank()) null else if (id == _settings.value.bikeId) _settings.value.bikeName else _garage.value.firstOrNull { it.id == id }?.name
+
+    // ---------------- Yedeğe girmeyen, cihaza özel değerler ----------------
+    /** GitHub salt okunur anahtarı: yalnız bu telefonda durur, yedeğe ve paylaşıma yazılmaz. */
+    var updateToken: String
+        get() = prefs.getString("update_token", "") ?: ""
+        set(v) { prefs.edit().putString("update_token", v.trim()).apply() }
+
+    fun local(key: String): String? = prefs.getString("local_$key", null)
+    fun setLocal(key: String, v: String?) = prefs.edit().putString("local_$key", v).apply()
 
     fun addRecent(p: Place) = updateSettings { st ->
         st.copy(recentPlaces = (listOf(p) + st.recentPlaces.filter { kotlin.math.abs(it.lat - p.lat) > 1e-4 || kotlin.math.abs(it.lon - p.lon) > 1e-4 }).take(10))
@@ -147,6 +230,7 @@ object Store {
         o.put("profiles", Json.profiles(_profiles.value))
         o.put("fuel", Json.fuel(_fuel.value))
         o.put("maint", Json.maint(_maint.value))
+        o.put("garage", garageJson())
         val trips = JSONArray()
         _trips.value.forEach { sum -> loadTrip(sum.id)?.let { trips.put(Json.trip(it)) } ?: trips.put(JSONObject().put("summary", Json.summary(sum))) }
         o.put("trips", trips)
@@ -163,11 +247,14 @@ object Store {
         _settings.value = st.copy(
             wallpaperPath = st.wallpaperPath?.takeIf { File(it).exists() },
             bikePhotoPath = st.bikePhotoPath?.takeIf { File(it).exists() },
+            leanInvert = st.leanInvert && st.settingsVersion >= 6, settingsVersion = 6, bikeId = st.bikeId.ifBlank { newId() },
+            backupFolder = _settings.value.backupFolder,
         )
         prefs.edit().putString("settings", Json.settings(_settings.value).toString()).apply()
         setProfiles(Json.profiles(o.getJSONArray("profiles")))
         setFuel(Json.fuel(o.optJSONArray("fuel") ?: JSONArray()))
         setMaint(Json.maint(o.optJSONArray("maint") ?: JSONArray()))
+        _garage.value = o.optJSONArray("garage")?.let { runCatching { garageFrom(it) }.getOrNull() } ?: emptyList(); saveGarage()
         val ta = o.optJSONArray("trips") ?: JSONArray()
         val sums = ArrayList<TripSummary>()
         for (i in 0 until ta.length()) {
