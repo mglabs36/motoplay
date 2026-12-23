@@ -41,6 +41,12 @@ class UpdateTest {
         assertNull(Updates.parse("""{"tag_name":"v4.0.32","html_url":"h","assets":[]}""").apkUrl)
     }
 
+    @Test fun yonlendirmeden_surum_okunur() {
+        val i = Updates.fromLocation("https://github.com/mglabs36/motoplay/releases/tag/v4.0.31")!!
+        assertEquals(31, i.build); assertEquals("https://github.com/mglabs36/motoplay/releases/download/v4.0.31/MotoPlay-v4.0.31.apk", i.apkUrl)
+        assertNull(Updates.fromLocation("https://github.com/login")); assertNull(Updates.fromLocation(null))
+    }
+
     @Test fun dogru_dosya_iner() = serve { url ->
         val f = tmp(); var last = 0f
         runBlocking { Updates.download(url, "", f, info(realSha())) { assertTrue(it >= last); last = it } }

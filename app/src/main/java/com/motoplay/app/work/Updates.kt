@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import com.motoplay.app.BuildConfig
@@ -43,6 +44,7 @@ object Updates {
     private var job: Job? = null
     private var lastAuto = 0L
     private var waitingPermission = false
+    private const val REPO = "https://github.com/mglabs36/motoplay"
     private const val AUTO_MS = 3 * 3_600_000L
     private const val SNOOZE_MS = 24 * 3_600_000L
 
@@ -57,7 +59,31 @@ object Updates {
             apk?.optString("digest")?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase())
     }
 
-    suspend fun latest(): Info = withContext(Dispatchers.IO) {
+    /**
+     * Önce API (boyut ve SHA-256 verir). Anahtarsız API, IP başına saatte 60 istekle sınırlı; mobil ağda IP paylaşıldığı için
+     * dolabilir. O zaman sınırsız olan "releases/latest" yönlendirmesinden sürüm adı okunur.
+     */
+    suspend fun latest(): Info = try { fromApi() } catch (e: CancellationException) { throw e } catch (e: Exception) {
+        Log.w("MotoPlayUpdate", "API: ${e.message}")
+        if (Store.updateToken.isNotBlank() || e is IOException) throw e
+        runCatching { fromRedirect() }.onFailure { Log.w("MotoPlayUpdate", "Yönlendirme: ${it.message}") }.getOrNull() ?: throw e
+    }
+
+    fun fromLocation(loc: String?): Info? {
+        val tag = loc?.substringAfter("/releases/tag/", "")?.takeIf { Regex("v[0-9.]+").matches(it) } ?: return null
+        return Info(tag, buildOf(tag) ?: return null, "$REPO/releases/tag/$tag", "$REPO/releases/download/$tag/MotoPlay-$tag.apk")
+    }
+
+    private suspend fun fromRedirect(): Info? = withContext(Dispatchers.IO) {
+        val c = URL("$REPO/releases/latest").openConnection() as HttpURLConnection
+        try {
+            c.instanceFollowRedirects = false; c.connectTimeout = 10_000; c.readTimeout = 10_000
+            c.setRequestProperty("User-Agent", "MotoPlay")
+            c.responseCode; fromLocation(c.getHeaderField("Location"))
+        } finally { c.disconnect() }
+    }
+
+    private suspend fun fromApi(): Info = withContext(Dispatchers.IO) {
         val c = URL("https://api.github.com/repos/mglabs36/motoplay/releases/latest").openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 10_000; c.readTimeout = 10_000
@@ -89,7 +115,7 @@ object Updates {
                 val i = check()
                 if (state.value.phase == Phase.IDLE) state.update { it.copy(info = i, snoozed = i != null && isSnoozed(i.tag)) }
                 if (i == null) withContext(Dispatchers.IO) { dir(app).deleteRecursively() }
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { lastAuto = 0L }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { lastAuto = 0L; Log.w("MotoPlayUpdate", "Denetim: ${e.message}") }
         }
     }
 

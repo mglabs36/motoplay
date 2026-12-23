@@ -28,6 +28,7 @@ def fatal(): return re.findall(r"FATAL EXCEPTION[\s\S]{0,1500}", adb("logcat", "
 def finish(ok, why=""):
     shot("99_son"); open(f"{OUT}/logcat.txt", "w").write(adb("logcat", "-d"))
     for f in fatal(): print(f)
+    print("KAYIT:", adb("logcat", "-d", "-s", "MotoPlayUpdate"))
     print("SONUÇ:", "BAŞARILI" if ok else "BAŞARISIZ", why); sys.exit(0 if ok else 1)
 
 req = urllib.request.Request("https://api.github.com/repos/mglabs36/motoplay/releases/latest", headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"]})
