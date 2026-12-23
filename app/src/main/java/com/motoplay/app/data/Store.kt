@@ -247,7 +247,7 @@ object Store {
         _settings.value = st.copy(
             wallpaperPath = st.wallpaperPath?.takeIf { File(it).exists() },
             bikePhotoPath = st.bikePhotoPath?.takeIf { File(it).exists() },
-            leanInvert = st.leanInvert && st.settingsVersion >= 6, settingsVersion = 6, bikeId = st.bikeId.ifBlank { newId() },
+            leanInvert = st.leanInvert && st.settingsVersion >= 6, leanOffset = if (st.settingsVersion < 6) -st.leanOffset else st.leanOffset, settingsVersion = 6, bikeId = st.bikeId.ifBlank { newId() },
             backupFolder = _settings.value.backupFolder,
         )
         prefs.edit().putString("settings", Json.settings(_settings.value).toString()).apply()
