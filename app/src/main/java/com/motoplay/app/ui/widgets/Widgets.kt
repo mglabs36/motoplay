@@ -277,12 +277,14 @@ private fun MusicCard(w: Int, h: Int, modifier: Modifier) {
             // Kısa kart: solda kapak, sağda bilgiler ve altında kontroller
             BoxWithConstraints(Modifier.fillMaxSize().padding(14.dp)) {
                 val tight = maxHeight < 118.dp
+                val roomy = maxWidth >= maxHeight + 178.dp
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.fillMaxHeight().aspectRatio(1f).pressable { actions.open(Screen.Music) }.clip(RoundedCornerShape(12.dp)).background(p.surface2), contentAlignment = Alignment.Center) {
+                    // Dar kartta kapak gizlenir, yoksa düğmeler taşar
+                    if (roomy) Box(Modifier.fillMaxHeight().aspectRatio(1f).pressable { actions.open(Screen.Music) }.clip(RoundedCornerShape(12.dp)).background(p.surface2), contentAlignment = Alignment.Center) {
                         if (art != null) Image(art.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         else Icon(Icons.Filled.MusicNote, null, tint = p.muted, modifier = Modifier.fillMaxSize(0.38f))
                     }
-                    Spacer(Modifier.width(16.dp))
+                    if (roomy) Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         Column(Modifier.weight(1f).fillMaxWidth().pressable { actions.open(Screen.Music) }) {
                             if (!tight) AppChip(np.pkg, if (np.appName.isNotBlank()) np.appName else "Müzik", p.accent)
@@ -390,9 +392,12 @@ private fun ClockCard(w: Int, modifier: Modifier) {
     val p = LocalPalette.current
     val now = ticker()
     MotoCard(modifier) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        val fs = minOf(if (w >= 2) 64f else 44f, maxWidth.value / 2.6f).sp
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
-            Text(SimpleDateFormat("HH:mm", Locale("tr")).format(Date(now)), color = p.text, fontSize = if (w >= 2) 64.sp else 44.sp, maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
-            Text(SimpleDateFormat(if (w >= 2) "EEEE, d MMMM" else "EEE d MMM", Locale("tr")).format(Date(now)), color = p.muted, fontSize = 14.sp, textAlign = TextAlign.Center)
+            Text(SimpleDateFormat("HH:mm", Locale("tr")).format(Date(now)), color = p.text, fontSize = fs, maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
+            Text(SimpleDateFormat(if (w >= 2) "EEEE, d MMMM" else "EEE d MMM", Locale("tr")).format(Date(now)), color = p.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         }
     }
 }
@@ -760,11 +765,14 @@ private fun SosCard(modifier: Modifier) {
     val p = LocalPalette.current
     val actions = LocalActions.current
     MotoCard(modifier, onClick = { actions.open(Screen.Emergency) }, highlight = p.danger) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        val fs = minOf(44f, maxWidth.value / 2.1f).sp
         Column(Modifier.fillMaxSize()) {
             CardLabel("Acil durum", Icons.Filled.Warning)
             Spacer(Modifier.weight(1f))
-            Text("SOS", maxLines = 1, softWrap = false, color = p.danger, fontSize = 44.sp, lineHeight = 44.sp, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
-            Text("Konumla SMS gönder", color = p.muted, fontSize = 14.sp, maxLines = 1)
+            Text("SOS", maxLines = 1, softWrap = false, color = p.danger, fontSize = fs, lineHeight = fs, fontWeight = FontWeight.SemiBold, fontFamily = p.digitFont)
+            Text("Konumla SMS gönder", color = p.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         }
     }
 }
