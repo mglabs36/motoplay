@@ -1,3 +1,5 @@
+import java.util.Base64
+
 import java.net.URI
 
 plugins {
@@ -25,7 +27,7 @@ android {
         if (signing.isNotEmpty()) create("motoplay") {
             val pass = signing.substringBefore('.')
             storeFile = File.createTempFile("motoplay", ".p12").apply {
-                deleteOnExit(); writeBytes(java.util.Base64.getDecoder().decode(signing.substringAfter('.')))
+                deleteOnExit(); writeBytes(Base64.getDecoder().decode(signing.substringAfter('.')))
             }
             storeType = "pkcs12"
             storePassword = pass
