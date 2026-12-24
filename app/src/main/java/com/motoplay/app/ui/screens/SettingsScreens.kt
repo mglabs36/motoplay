@@ -224,7 +224,7 @@ fun SettingsScreen(startQuery: String = "") {
         MotoTextField(q, { q = it }, "Ayarlarda ara")
         if (q.isNotBlank()) {
             val all = settingsItems()
-            val hits = all.list.filter { SearchText.matches(q, it.title + " " + it.keys) }
+            val hits = all.list.filter { SearchText.matches(q, it.title + " " + it.keys) }.sortedByDescending { SearchText.matches(q, it.title) }
             if (hits.isEmpty()) EmptyHint("\"${q.trim()}\" için ayar bulunamadı", Icons.Filled.Search)
             hits.groupBy { it.section }.forEach { (s, l) -> SettingsGroup(s.title) { l.forEach { key(it.title) { it.row() } } } }
             return@ScreenScaffold
