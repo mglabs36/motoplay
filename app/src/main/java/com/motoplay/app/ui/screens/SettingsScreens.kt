@@ -20,7 +20,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.motoplay.app.data.NavApp
-import com.motoplay.app.data.Settings
+import com.motoplay.app.data.AppSettings
 import com.motoplay.app.data.Store
 import com.motoplay.app.media.MediaHub
 import com.motoplay.app.net.OsmApi
@@ -60,7 +60,7 @@ private class Items {
     fun add(title: String, keys: String = "", row: @Composable () -> Unit) { list.add(Item(sec, group, title, keys, row)) }
 }
 
-private fun set(f: (Settings) -> Settings) = Store.updateSettings(f)
+private fun set(f: (AppSettings) -> AppSettings) = Store.updateSettings(f)
 
 @Composable
 private fun settingsItems(): Items {
