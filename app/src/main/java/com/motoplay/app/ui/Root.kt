@@ -181,6 +181,7 @@ private fun ScreenFor(s: Screen) {
         Screen.Themes -> ThemesScreen()
         Screen.Layout -> LayoutScreen()
         Screen.Settings -> SettingsScreen()
+        is Screen.SettingsPart -> SettingsPartScreen(s.s)
         Screen.Bike -> BikeProfileScreen()
         Screen.BikeEdit -> BikeEditScreen()
         is Screen.ThemeEditor -> ThemeEditorScreen(s.id)

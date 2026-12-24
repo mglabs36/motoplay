@@ -271,7 +271,7 @@ data class AppSettings(
     val camAudio: Boolean = false,
     val camOverlay: Boolean = true,
     val camAuto: Boolean = false,
-    val camSegmentMin: Int = 3,
+    val camSegmentMin: Int = 1,
     val camMaxGb: Int = 8,
     val camHd: Boolean = true,
     val bikeId: String = "",

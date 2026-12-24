@@ -61,6 +61,8 @@ object Store {
 
         // v6: sağ/sol yatış yönü düzeltildi; eski "ters çevir" telafisi artık gerekmez
         if (_settings.value.settingsVersion < 6) _settings.value = _settings.value.copy(settingsVersion = 6, leanInvert = false, leanOffset = -_settings.value.leanOffset)
+        // v7: kazada telefon kapanırsa kaybolan görüntü kısalsın diye eski varsayılan 3 dk yerine 1 dk
+        if (_settings.value.settingsVersion < 7) _settings.value = _settings.value.let { it.copy(settingsVersion = 7, camSegmentMin = if (it.camSegmentMin == 3) 1 else it.camSegmentMin) }
         if (_settings.value.bikeId.isBlank()) _settings.value = _settings.value.copy(bikeId = newId())
         _garage.value = prefs.getString("garage", null)?.let { runCatching { garageFrom(JSONArray(it)) }.getOrNull() } ?: emptyList()
 
@@ -247,7 +249,7 @@ object Store {
         _settings.value = st.copy(
             wallpaperPath = st.wallpaperPath?.takeIf { File(it).exists() },
             bikePhotoPath = st.bikePhotoPath?.takeIf { File(it).exists() },
-            leanInvert = st.leanInvert && st.settingsVersion >= 6, leanOffset = if (st.settingsVersion < 6) -st.leanOffset else st.leanOffset, settingsVersion = 6, bikeId = st.bikeId.ifBlank { newId() },
+            leanInvert = st.leanInvert && st.settingsVersion >= 6, leanOffset = if (st.settingsVersion < 6) -st.leanOffset else st.leanOffset, camSegmentMin = if (st.settingsVersion < 7 && st.camSegmentMin == 3) 1 else st.camSegmentMin, settingsVersion = 7, bikeId = st.bikeId.ifBlank { newId() },
             backupFolder = _settings.value.backupFolder,
         )
         prefs.edit().putString("settings", Json.settings(_settings.value).toString()).apply()

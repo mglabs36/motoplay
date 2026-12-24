@@ -162,8 +162,14 @@ class RideService : Service(), SensorEventListener, LocationListener {
     private var lastPeriodicSms = 0L
 
     // Düşme algılama
-    private var impactAt = 0L
-    private var bigLeanSince = 0L
+    private val fall = FallDetector()
+    private var leanZero: Float? = null
+    private var lastImpactCut = 0L
+    private var movingSince = 0L
+    // Bekleme (pil)
+    private var idle = false
+    private var idleSince = 0L
+    private var trigger: android.hardware.TriggerEventListener? = null
     private var crashTest = false
 
     private var stopped = false
@@ -194,6 +200,7 @@ class RideService : Service(), SensorEventListener, LocationListener {
     override fun onDestroy() {
         if (stopped) { scope.cancel(); super.onDestroy(); return }
         if (RideRepo.state.value.recording) stopRecording(save = true)
+        idle = false; trigger?.let { t -> sm.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)?.let { runCatching { sm.cancelTriggerSensor(t, it) } } }
         runCatching { sm.unregisterListener(this) }
         runCatching { lm.removeUpdates(this) }
         RideRepo.update { it.copy(serviceRunning = false) }
@@ -269,6 +276,7 @@ class RideService : Service(), SensorEventListener, LocationListener {
         val s = RideRepo.state.value
         val txt = if (s.recording) "Kayıt: %.1f km • %d km/sa".format(s.distanceM / 1000, s.speedKmh.toInt())
         else "Panel açık • %d km/sa".format(s.speedKmh.toInt())
+        if (idle) return
         runCatching { getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification(txt)) }
     }
 
@@ -283,6 +291,39 @@ class RideService : Service(), SensorEventListener, LocationListener {
         sm.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
     }
 
+    /**
+     * Ekran arkadayken 5 dakika kıpırdamadan durulursa GPS ve hareket sensörleri kapanır. Telefon hareket edince
+     * (Android'in düşük güçlü hareket algılayıcısı) ya da uygulama açılınca geri döner.
+     */
+    private fun checkIdle(now: Long) {
+        val s = RideRepo.state.value; val g = com.motoplay.app.net.GroupRide.state.value
+        val busy = RideRepo.uiVisible || s.recording || s.destination != null || s.crashCountdown != null || g.code != null || g.liveTopic != null || com.motoplay.app.cam.Dashcam.state.value.recording
+        if (busy) { idleSince = 0L; if (idle) leaveIdle(); return }
+        if (idle) return
+        if (!isStill(now) || s.speedKmh > 3f) { idleSince = 0L; return }
+        if (idleSince == 0L) idleSince = now
+        if (now - idleSince > 5 * 60_000) enterIdle()
+    }
+
+    private fun enterIdle() {
+        val motionSensor = sm.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION) ?: return // yoksa kapatma: hareketi kaçırırdık
+        val t = object : android.hardware.TriggerEventListener() {
+            override fun onTrigger(event: android.hardware.TriggerEvent?) { if (idle) leaveIdle() }
+        }
+        if (!sm.requestTriggerSensor(t, motionSensor)) return
+        trigger = t; idle = true
+        sm.unregisterListener(this)
+        runCatching { lm.removeUpdates(this) }
+        runCatching { getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification("Beklemede, hareket edince açılır")) }
+    }
+
+    private fun leaveIdle() {
+        idle = false; idleSince = 0L
+        trigger?.let { t -> sm.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)?.let { runCatching { sm.cancelTriggerSensor(t, it) } } }
+        trigger = null
+        registerSensors(); registerLocation()
+    }
+
     override fun onSensorChanged(e: SensorEvent) {
         when (e.sensor.type) {
             Sensor.TYPE_GRAVITY -> { gravity[0] = e.values[0]; gravity[1] = e.values[1]; gravity[2] = e.values[2] }
@@ -291,12 +332,12 @@ class RideService : Service(), SensorEventListener, LocationListener {
                     for (i in 0..2) gravity[i] = 0.9f * gravity[i] + 0.1f * e.values[i]
                 }
                 leanEst.onAccel(e.values[0], e.values[1], e.values[2])
-                if (!hasGyro) { leanEst.onTilt(Store.settings.value.leanOffset); onLean() }
+                if (!hasGyro) { leanEst.onTilt(leanZero ?: Store.settings.value.leanOffset); onLean() }
                 val gForce = sqrt(e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2]) / SensorManager.GRAVITY_EARTH
                 onImpact(gForce)
             }
             Sensor.TYPE_GYROSCOPE -> {
-                leanEst.onGyro(e.values[0], e.values[1], e.values[2], e.timestamp, smoothedSpeed / 3.6f, Store.settings.value.leanOffset)
+                leanEst.onGyro(e.values[0], e.values[1], e.values[2], e.timestamp, smoothedSpeed / 3.6f, leanZero ?: Store.settings.value.leanOffset)
                 onLean()
             }
             Sensor.TYPE_LINEAR_ACCELERATION -> onLinear(e.values[0], e.values[1], e.values[2])
@@ -372,7 +413,13 @@ class RideService : Service(), SensorEventListener, LocationListener {
         BlackBox.impact(g)
         val st = Store.settings.value
         if (!st.crashDetection || RideRepo.state.value.crashCountdown != null) return
-        if (g >= st.crashG && recentMaxSpeed() > 15f) impactAt = System.currentTimeMillis()
+        if (g < st.crashG) return
+        val now = System.currentTimeMillis()
+        if (now - lastImpactCut < 20_000) return
+        val fast = recentMaxSpeed() > 15f
+        fall.onImpact(now, fast)
+        // Kaza olabilir: süren videoyu hemen kapat ki telefon kapansa da görüntü sağlam kalsın
+        if (fast) { lastImpactCut = now; scope.launch { delay(4000); com.motoplay.app.cam.Dashcam.cut() } }
     }
 
     // ------------------------------------------------------------------ konum
@@ -653,6 +700,8 @@ class RideService : Service(), SensorEventListener, LocationListener {
         // Düşme algılama
         handleCrash(now, st.crashCountdownSec)
 
+        checkIdle(now)
+
         // Periyodik konum SMS'i
         if (st.periodicLocationSms && s.recording && st.emergencyContacts.isNotEmpty() && !s.lat.isNaN() &&
             now - lastPeriodicSms > st.periodicLocationMin * 60_000L) {
@@ -884,7 +933,17 @@ class RideService : Service(), SensorEventListener, LocationListener {
         val s = RideRepo.state.value
         val st = Store.settings.value
         val cd = s.crashCountdown
+        // Duruşu her zaman öğren: yatış göstergesinin sıfırı da buradan gelir
+        val fallNow = fall.tick(now, leanEst.ux, leanEst.uy, leanEst.uz, smoothedSpeed, isStill(now))
+        leanZero = FallDetector.zeroPoint(st.leanOffset, fall.uprightTilt(), leanEst.tiltRaw)
         if (cd != null) {
+            // Sürücü yola devam ediyorsa düşme değildir
+            if (smoothedSpeed > 20f) { if (movingSince == 0L) movingSince = now } else movingSince = 0L
+            if (!crashTest && movingSince > 0L && now - movingSince >= 5000) {
+                movingSince = 0L
+                handleCommand(RideRepo.Command.CancelCrash)
+                return
+            }
             if (cd <= 1) {
                 RideRepo.update { it.copy(crashCountdown = null) }
                 if (crashTest) {
@@ -901,18 +960,8 @@ class RideService : Service(), SensorEventListener, LocationListener {
             }
             return
         }
-        if (!st.crashDetection) return
-        // Darbe + ardından durma
-        if (impactAt > 0) {
-            val dt = now - impactAt
-            if (dt in 3000..20000 && isStill(now)) { crashAt = impactAt; crashKind = "Sert darbe ve durma"; impactAt = 0; triggerCrash(countdownSec) }
-            else if (dt > 20000) impactAt = 0
-        }
-        // Motor yere yatık ve hareketsiz
-        if (abs(LeanEstimator.normalize(leanEst.tiltRaw - st.leanOffset)) > 65f && isStill(now) && recentMaxSpeed(20_000) > 15f) {
-            if (bigLeanSince == 0L) bigLeanSince = now
-            if (now - bigLeanSince > 4000) { crashAt = bigLeanSince; crashKind = "Motor yere yattı"; bigLeanSince = 0L; triggerCrash(countdownSec) }
-        } else bigLeanSince = 0L
+        if (!st.crashDetection) { fall.cancel(); return }
+        fallNow?.let { crashAt = it.at; crashKind = it.kind; triggerCrash(countdownSec) }
     }
 
     private fun triggerCrash(sec: Int) {
@@ -973,6 +1022,7 @@ class RideService : Service(), SensorEventListener, LocationListener {
             RideRepo.Command.CalibrateLean -> {
                 val raw = leanEst.tiltRaw
                 Store.updateSettings { it.copy(leanOffset = raw) }
+                fall.forgetMount(); leanZero = raw
                 leanSmooth = 0f; leanEst.reset()
                 RideRepo.alert("Yatış açısı sıfırlandı")
             }
@@ -984,7 +1034,7 @@ class RideService : Service(), SensorEventListener, LocationListener {
             }
             RideRepo.Command.CancelZeroTo100 -> RideRepo.update { it.copy(zeroState = ZeroState.IDLE) }
             RideRepo.Command.CancelCrash -> {
-                crashTest = false; impactAt = 0L; bigLeanSince = 0L
+                crashTest = false; fall.cancel()
                 RideRepo.update { it.copy(crashCountdown = null) }
                 RideRepo.alert("Acil durum iptal edildi")
                 runCatching { getSystemService(NotificationManager::class.java).cancel(77) }

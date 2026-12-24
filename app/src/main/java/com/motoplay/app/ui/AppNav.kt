@@ -17,6 +17,7 @@ sealed interface Screen {
     data object Themes : Screen
     data object Layout : Screen
     data object Settings : Screen
+    data class SettingsPart(val s: com.motoplay.app.ui.screens.SettingsSection) : Screen
     data object Bike : Screen
     data object Hud : Screen
     data object Permissions : Screen

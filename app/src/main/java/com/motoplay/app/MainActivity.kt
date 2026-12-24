@@ -137,8 +137,14 @@ class MainActivity : ComponentActivity() {
         PipState.active.value = isInPictureInPictureMode
     }
 
+    override fun onStop() {
+        RideRepo.uiVisible = false
+        super.onStop()
+    }
+
     override fun onStart() {
         super.onStart()
+        RideRepo.uiVisible = true
         if (Store.settings.value.onboarded) requestLocationIfNeeded()
         if (MediaHub.hasAccess(this)) MediaHub.refresh()
     }

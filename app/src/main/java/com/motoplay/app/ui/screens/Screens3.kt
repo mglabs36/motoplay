@@ -75,38 +75,23 @@ fun QuickSettingsScreen() {
     val st by Store.settings.collectAsState()
     val s by RideRepo.state.collectAsState()
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
-    val perRow = if (landscape) 5 else 3
+    val perRow = if (landscape) 4 else 2
     ScreenScaffold("Hızlı ayarlar", onBack = a.back, subtitle = "Sürüşte en sık kullanılanlar") {
         data class T(val title: String, val icon: ImageVector, val on: Boolean, val sub: String? = null, val color: Color? = null, val act: () -> Unit)
         val tiles = listOf(
             T(if (s.recording) "Kaydı bitir" else "Kaydı başlat", if (s.recording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord, s.recording,
-                if (s.recording) "%.1f km".format(s.distanceM / 1000) else null, p.danger) {
+                if (s.recording) "%.1f km".format(s.distanceM / 1000) else "Sürüşü kaydet", p.danger) {
                 RideRepo.send(if (s.recording) RideRepo.Command.StopRecording else RideRepo.Command.StartRecording)
             },
+            T("Dokunma kilidi", Icons.Filled.Lock, false, "Kilide basılı tutarak aç") { a.back(); com.motoplay.app.ui.TouchLock.toggle() },
             T("Yön kilidi", Icons.Filled.ScreenLockRotation, st.orientationLock != 0, when (st.orientationLock) { 1 -> "Yatay kilitli"; 2 -> "Dikey kilitli"; else -> "Serbest" }) {
                 if (st.orientationLock != 0) com.motoplay.app.OrientState.unlock() else com.motoplay.app.OrientState.lockCurrent(landscape)
             },
-            T("Sesli uyarı", Icons.Filled.RecordVoiceOver, st.voiceAlerts) { Store.updateSettings { it.copy(voiceAlerts = !it.voiceAlerts) } },
-            T("Bildirimler", Icons.Filled.Notifications, st.notifEnabled, "Uygulama içi") { Store.updateSettings { it.copy(notifEnabled = !it.notifEnabled) } },
+            T("Sesli uyarı", Icons.Filled.RecordVoiceOver, st.voiceAlerts, if (st.voiceAlerts) "Açık" else "Kapalı") { Store.updateSettings { it.copy(voiceAlerts = !it.voiceAlerts) } },
             T("Güneş modu", Icons.Filled.WbSunny, st.sunMode, "Tam parlaklık", Color(0xFFFFB300)) { Store.updateSettings { it.copy(sunMode = !it.sunMode) } },
-            T("Ekran açık", Icons.Filled.LightMode, st.keepScreenOn) { Store.updateSettings { it.copy(keepScreenOn = !it.keepScreenOn) } },
-            T("Gece/gündüz", Icons.Filled.Brightness4, st.autoDayNight, "Otomatik tema") { Store.updateSettings { it.copy(autoDayNight = !it.autoDayNight) } },
-            T("Hız sınırı", Icons.Filled.Block, st.speedLimitAlerts) { Store.updateSettings { it.copy(speedLimitAlerts = !it.speedLimitAlerts) } },
-            T("Hız kamerası", Icons.Filled.CameraAlt, st.cameraAlerts) { Store.updateSettings { it.copy(cameraAlerts = !it.cameraAlerts) } },
-            T("Oto. kayıt", Icons.Filled.Autorenew, st.autoRecord) { Store.updateSettings { it.copy(autoRecord = !it.autoRecord) } },
-            T("Yağmur uyarısı", Icons.Filled.Umbrella, st.rainAlerts) { Store.updateSettings { it.copy(rainAlerts = !it.rainAlerts) } },
-            T("Titreşim", Icons.Filled.Vibration, st.haptics) { Store.updateSettings { it.copy(haptics = !it.haptics) } },
-            T("Park kaydet", Icons.Filled.LocalParking, false) { RideRepo.send(RideRepo.Command.SaveParking) },
-            T("Dokunma kilidi", Icons.Filled.Lock, false, "Kilide basılı tutarak aç") { a.back(); com.motoplay.app.ui.TouchLock.toggle() },
-            T("Oto. kilit", Icons.Filled.LockClock, st.touchLockAuto, "25 km/sa üstü") { Store.updateSettings { it.copy(touchLockAuto = !it.touchLockAuto) } },
-            T("Viraj uyarısı", Icons.Filled.TurnSlightRight, st.curveAlerts) { Store.updateSettings { it.copy(curveAlerts = !it.curveAlerts) } },
-            T("Grup sürüşü", Icons.Filled.Groups, st.groupCode != null, st.groupCode) { a.back(); a.open(Screen.Group) },
-            T("Yatışı sıfırla", Icons.Filled.CenterFocusStrong, false) { RideRepo.send(RideRepo.Command.CalibrateLean) },
-            T("HUD modu", Icons.Filled.Flip, false) { a.back(); a.open(Screen.Hud) },
-            T("Konum paylaş", Icons.Filled.Share, false) {
-                if (s.lat.isNaN()) ctx.toast("Konum henüz yok") else Nav.share(ctx, "Konumum: " + Geo.mapsLink(s.lat, s.lon))
-            },
-            T("Temalar", Icons.Filled.Palette, false) { a.back(); a.open(Screen.Themes) },
+            T("HUD modu", Icons.Filled.Flip, false, "Cama yansıt") { a.back(); a.open(Screen.Hud) },
+            T("Park kaydet", Icons.Filled.LocalParking, false, "Bulunduğun yer") { RideRepo.send(RideRepo.Command.SaveParking) },
+            T("Yatışı sıfırla", Icons.Filled.CenterFocusStrong, false, "Motor dikken") { RideRepo.send(RideRepo.Command.CalibrateLean) },
         )
         tiles.chunked(perRow).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -114,11 +99,7 @@ fun QuickSettingsScreen() {
                 repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        SettingsGroup("Kişisel hız alarmı", footer = "Hız sınırından bağımsız: bu hızı geçince sesli ve görsel uyarı alırsın.") {
-            ChoiceRow("Alarm hızı", listOf(0, 90, 110, 120, 130, 150), st.speedAlarm, { if (it == 0) "Kapalı" else "$it km/sa" }) { v ->
-                Store.updateSettings { it.copy(speedAlarm = v) }
-            }
-        }
+        SettingsGroup { SettingRow("Tüm ayarlar", null, Icons.Filled.Settings, onClick = { a.back(); a.open(Screen.Settings) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) } }
     }
 }
 

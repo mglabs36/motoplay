@@ -47,9 +47,13 @@ class LeanEstimator {
     /** Ekran düzlemindeki ham açı; kalibrasyon için kullanılır. */
     var tiltRaw = 0f
         private set
-    private var ux = 0f
-    private var uy = 1f
-    private var uz = 0f
+    /** Cihaz eksenlerinde "yukarı" yönü (süzülmüş). */
+    var ux = 0f
+        private set
+    var uy = 1f
+        private set
+    var uz = 0f
+        private set
     private var yaw = 0f
     private var hasUp = false
     private var lastNs = 0L
@@ -306,4 +310,91 @@ class ZeroTimer {
         pv = v; pt = t
         return res
     }
+}
+
+/**
+ * Düşme algılama. Telefonun tutucuda nasıl durduğunu sürüş sırasında kendisi öğrenir: hareket halindeyken ortalama ivme yönü
+ * (virajda bile) motorun dikey eksenidir. Böylece dikey, yatay ya da düz yatan telefonda elle sıfırlama gerekmez.
+ *
+ * Saniyede bir [tick] çağrılır. Alarm yalnız şu durumlarda çıkar:
+ *  - darbe + duruş değişti (45°'den fazla) + 3 sn hareketsizlik,
+ *  - darbe + 8 sn içinde durma + 10 sn hareketsizlik (motor dik kalsa da),
+ *  - motor sürüşten hemen sonra 60°'den fazla devrildi + 5 sn hareketsizlik.
+ */
+class FallDetector {
+    data class Fall(val at: Long, val kind: String)
+
+    private var rx = 0f; private var ry = 0f; private var rz = 0f
+    private var learned = 0
+    private var remount = 0
+    private var impactAt = 0L
+    private var tiltSince = 0L
+    private var stillSince = 0L
+    private var lastMoving = 0L
+    private var armed = false
+
+    val ready: Boolean get() = learned >= LEARN_TICKS
+
+    /** Telefon düz yatmıyorsa, motor dikken ekran düzlemindeki açı; bilinmiyorsa null. */
+    fun uprightTilt(): Float? = if (!ready || rx * rx + ry * ry < 0.09f) null else Math.toDegrees(atan2(-rx.toDouble(), ry.toDouble())).toFloat()
+
+    fun forgetMount() { learned = 0; remount = 0; tiltSince = 0L }
+    fun cancel() { impactAt = 0L; tiltSince = 0L; armed = false }
+
+    /** @param fast son 10 saniyede sürüş hızına çıkıldı mı */
+    fun onImpact(now: Long, fast: Boolean) { if (fast && impactAt == 0L) impactAt = now }
+
+    fun tick(now: Long, ux: Float, uy: Float, uz: Float, speedKmh: Float, still: Boolean): Fall? {
+        val ang = if (ready) angle(ux, uy, uz) else null
+        if (speedKmh > 15f) { learn(ux, uy, uz, ang); armed = true }
+        if (still) { if (stillSince == 0L) stillSince = now } else { stillSince = 0L; lastMoving = now }
+        if (ang != null && ang > 60f) { if (tiltSince == 0L) tiltSince = now } else tiltSince = 0L
+        if (!armed) { impactAt = 0L; return null }
+        val stillFor = if (stillSince > 0L) now - stillSince else -1L
+
+        if (impactAt > 0L) {
+            val dt = now - impactAt
+            if (dt > 40_000 || (dt > 10_000 && speedKmh > 15f)) impactAt = 0L // sürüşe devam etti: çukurdu
+            else if (ang != null && ang > 45f && stillFor >= 3000) return fire(impactAt, "Sert darbe ve devrilme")
+            else if (stillFor >= 10_000 && stillSince - impactAt <= 8000) return fire(impactAt, "Sert darbe ve durma")
+        }
+        if (tiltSince > 0L && stillFor >= 5000 && tiltSince >= lastMoving - 8000 && tiltSince <= lastMoving + 5000) return fire(tiltSince, "Motor yere yattı")
+        return null
+    }
+
+    private fun fire(at: Long, kind: String): Fall { cancel(); return Fall(at, kind) }
+
+    private fun angle(x: Float, y: Float, z: Float): Float =
+        Math.toDegrees(acos((x * rx + y * ry + z * rz).coerceIn(-1f, 1f).toDouble())).toFloat()
+
+    private fun learn(x: Float, y: Float, z: Float, ang: Float?) {
+        // Öğrenilen yönden çok saparsa: ya düşüyor ya da telefon başka türlü takılmış. Sürüş böyle sürüyorsa yeniden öğren.
+        if (ang != null && ang > 45f) { if (++remount < 12) return; forgetMount() }
+        remount = 0
+        if (learned == 0) { rx = x; ry = y; rz = z }
+        val k = if (learned < LEARN_TICKS) 0.3f else 0.08f
+        rx += k * (x - rx); ry += k * (y - ry); rz += k * (z - rz)
+        val m = sqrt(rx * rx + ry * ry + rz * rz)
+        if (m > 0.01f) { rx /= m; ry /= m; rz /= m }
+        if (learned < LEARN_TICKS) learned++
+    }
+
+    companion object {
+        const val LEARN_TICKS = 8
+
+        /**
+         * Yatış göstergesi için sıfır noktası: kayıtlı değer telefonun gerçek duruşuna uymuyorsa düzeltir.
+         * Sürüşte öğrenilen yön varsa o, yoksa en yakın çeyrek dönüş (dikey, yatay, ters) esas alınır.
+         */
+        fun zeroPoint(saved: Float, upright: Float?, tiltNow: Float): Float {
+            if (upright != null) return if (abs(LeanEstimator.normalize(upright - saved)) > 25f) upright else saved
+            return if (abs(LeanEstimator.normalize(tiltNow - saved)) > 45f) LeanEstimator.normalize(((tiltNow / 90f).roundToInt() * 90).toFloat()) else saved
+        }
+    }
+}
+
+/** Ayar araması: Türkçe karakter ve büyük-küçük harf ayrımı yapmaz; yazılan her kelime geçmeli. */
+object SearchText {
+    fun fold(s: String): String = s.lowercase(java.util.Locale("tr")).map { when (it) { 'ı' -> 'i'; 'ş' -> 's'; 'ğ' -> 'g'; 'ç' -> 'c'; 'ö' -> 'o'; 'ü' -> 'u'; 'â' -> 'a'; 'î' -> 'i'; else -> it } }.joinToString("")
+    fun matches(query: String, text: String): Boolean { val t = fold(text); return fold(query).split(' ').filter { it.isNotBlank() }.all { it in t } }
 }

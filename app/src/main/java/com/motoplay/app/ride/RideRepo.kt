@@ -144,6 +144,9 @@ object RideRepo {
     private val _state = MutableStateFlow(RideState())
     val state: StateFlow<RideState> = _state.asStateFlow()
 
+    /** Uygulama ekranda mı? Arkadayken uzun süre durulursa servis GPS ve sensörleri kapatır. */
+    @Volatile var uiVisible = false
+
     fun update(f: (RideState) -> RideState) = _state.update(f)
 
     fun alert(text: String, kind: AlertKind = AlertKind.INFO) = _state.update { it.copy(alert = RideAlert(text, kind)) }

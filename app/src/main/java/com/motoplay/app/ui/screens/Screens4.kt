@@ -567,6 +567,23 @@ fun MusicScreen() {
 }
 
 // ------------------------------------------------------------------ Motorum (profil)
+/** Motora ait bütün sayfalar tek yerde. */
+@Composable
+private fun BikeLinks() {
+    val a = LocalActions.current
+    val p = LocalPalette.current
+    val st by Store.settings.collectAsState()
+    val fuel by Store.fuel.collectAsState()
+    val go: @Composable (String, String?, androidx.compose.ui.graphics.vector.ImageVector, Screen) -> Unit = { t, d, ic, s -> SettingRow(t, d, ic, onClick = { a.open(s) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) } }
+    SettingsGroup("Takip") {
+        go("Yakıt defteri", "${fuel.size} kayıt", Icons.Filled.LocalGasStation, Screen.Fuel)
+        go("Masraflar", "Sigorta, parça, yıkama ve diğerleri", Icons.Filled.Receipt, Screen.Expenses)
+        go("Belgeler", "Muayene, sigorta ve ruhsat tarihleri", Icons.Filled.Description, Screen.Docs)
+        go("Motor verisi (OBD)", st.obdName ?: "Adaptör seçilmedi", Icons.Filled.Bluetooth, Screen.Obd)
+        go("Garaj", "Motor ekle ya da değiştir", Icons.Filled.Garage, Screen.Garage)
+    }
+}
+
 @Composable
 fun BikeProfileScreen() {
     val a = LocalActions.current
@@ -594,6 +611,8 @@ fun BikeProfileScreen() {
                 Text("Marka, model, yıl, fotoğraf ve kilometre bilgilerini gir; yakıt ve bakım takibi bunlara göre çalışsın.", color = p.muted, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))
                 BigButton("Motor bilgilerini gir", Icons.Filled.Add) { a.open(Screen.BikeEdit) }
             }
+            SettingRow("Bakım", "Yapılan bakımları işaretle", Icons.Filled.Build, onClick = { a.open(Screen.Maintenance) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
+            BikeLinks()
         }
         return
     }
@@ -636,10 +655,8 @@ fun BikeProfileScreen() {
                             ?: "Yapılan bakımları işaretle", Icons.Filled.Build, iconColor = if (nextMaint?.due == true) p.danger else null, onClick = { a.open(Screen.Maintenance) }) {
                         Icon(Icons.Filled.ChevronRight, null, tint = p.muted)
                     }
-                    SettingRow("Yakıt defteri", "${fuel.size} kayıt", Icons.Filled.LocalGasStation, onClick = { a.open(Screen.Fuel) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
-                    SettingRow("Garaj", "Motor ekle ya da değiştir", Icons.Filled.Garage, onClick = { a.open(Screen.Garage) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
-                    SettingRow("Sürüşlerim", "${trips.size} sürüş", Icons.Filled.Timeline, onClick = { a.open(Screen.Trips) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
                 }
+                BikeLinks()
                 Spacer(Modifier.height(30.dp))
             }
         }

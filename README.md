@@ -5,7 +5,7 @@ Motosikletler için CarPlay tarzı Android sürüş paneli. Kotlin + Jetpack Com
 Geliştirici: **MGLabs by Mahsun**
 
 ## Kurulum
-[Releases](../../releases) sayfasından en son `MotoPlay-v2.0.X.apk` dosyasını telefona indirip kur
+[Releases](../../releases) sayfasından en son `MotoPlay-v4.0.X.apk` dosyasını telefona indirip kur
 ("bilinmeyen kaynaklardan yükleme" iznini vermen gerekebilir).
 
 ## Özellikler

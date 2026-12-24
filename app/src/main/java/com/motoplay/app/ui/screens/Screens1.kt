@@ -81,62 +81,41 @@ fun AppsScreen() {
             Tile("Navigasyon", Icons.Filled.Navigation) { a.open(Screen.Navigation) },
             Tile("Yakındakiler", Icons.Filled.LocalGasStation) { a.open(Screen.Nearby()) },
             Tile("Hava durumu", Icons.Filled.WbSunny) { a.open(Screen.Weather) },
-            Tile("Grup sürüşü", Icons.Filled.Groups) { a.open(Screen.Group) },
             Tile("Park yerim", Icons.Filled.LocalParking) {
                 val st = Store.settings.value
                 st.parked?.let { Nav.navigate(ctx, it.lat, it.lon, walking = true) } ?: RideRepo.send(RideRepo.Command.SaveParking)
             },
-            Tile("Konum paylaş", Icons.Filled.Share) {
-                val s = RideRepo.state.value
-                if (s.lat.isNaN()) ctx.toast("Konum henüz alınamadı") else Nav.share(ctx, "Konumum: " + Geo.mapsLink(s.lat, s.lon))
-            },
-        ),
-        "Sürüş" to listOf(
-            Tile("Sürüşlerim", Icons.Filled.Timeline) { a.open(Screen.Trips) },
-            Tile("Geçtiğin yollar", Icons.Filled.Map) { a.open(Screen.Heatmap) },
-            Tile("İstatistik", Icons.Filled.EmojiEvents) { a.open(Screen.Stats) },
-            Tile("Performans", Icons.Filled.Speed) { a.open(Screen.Performance) },
-            Tile("Yol kamerası", Icons.Filled.Videocam) { a.open(Screen.Cam) },
+            Tile("Grup sürüşü", Icons.Filled.Groups) { a.open(Screen.Group) },
             Tile("HUD modu", Icons.Filled.Flip) { a.open(Screen.Hud) },
         ),
-        "Motor" to listOf(
+        "Motor ve sürüş" to listOf(
             Tile("Motorum", Icons.Filled.TwoWheeler) { a.open(Screen.Bike) },
-            Tile("Garaj", Icons.Filled.Garage) { a.open(Screen.Garage) },
-            Tile("Yakıt", Icons.Filled.LocalGasStation) { a.open(Screen.Fuel) },
-            Tile("Bakım", Icons.Filled.Build) { a.open(Screen.Maintenance) },
-            Tile("Motor verisi", Icons.Filled.Bluetooth) { a.open(Screen.Obd) },
-            Tile("Masraflar", Icons.Filled.Receipt) { a.open(Screen.Expenses) },
-            Tile("Belgeler", Icons.Filled.Description) { a.open(Screen.Docs) },
+            Tile("Sürüşlerim", Icons.Filled.Timeline) { a.open(Screen.Trips) },
+            Tile("Performans", Icons.Filled.Speed) { a.open(Screen.Performance) },
+            Tile("Yol kamerası", Icons.Filled.Videocam) { a.open(Screen.Cam) },
         ),
-        "İletişim ve güvenlik" to listOf(
+        "Diğer" to listOf(
             Tile("Müzik", Icons.Filled.MusicNote) { a.open(Screen.Music) },
             Tile("Bildirimler", Icons.Filled.Notifications) { a.open(Screen.Notifications) },
-            Tile("Kişiler", Icons.Filled.Contacts) { a.open(Screen.Contacts) },
             Tile("Acil durum", Icons.Filled.Warning) { a.open(Screen.Emergency) },
-            Tile("Kaza kayıtları", Icons.Filled.VerifiedUser) { a.open(Screen.Incidents) },
-        ),
-        "Uygulama" to listOf(
-            Tile("Paneli düzenle", Icons.Filled.Edit) { a.back(); a.enterEdit() },
-            Tile("Düzenler", Icons.Filled.Dashboard) { a.open(Screen.Layout) },
-            Tile("Temalar", Icons.Filled.Palette) { a.open(Screen.Themes) },
-            Tile("Çevrimdışı", Icons.Filled.DownloadForOffline) { a.open(Screen.Offline) },
-            Tile("Yedekleme", Icons.Filled.Backup) { a.open(Screen.Backup) },
-            Tile("Hızlı ayarlar", Icons.Filled.Tune) { a.open(Screen.Quick) },
             Tile("Ayarlar", Icons.Filled.Settings) { a.open(Screen.Settings) },
-            Tile("Hakkında", Icons.Filled.Info) { a.open(Screen.About) },
         ),
     )
-    ScreenScaffold("Uygulamalar", onBack = a.back, scroll = false, maxWidth = 1200.dp) {
+    ScreenScaffold("Uygulamalar", onBack = a.back, scroll = false, maxWidth = 1200.dp, actions = {
+        RoundIconButton(Icons.Filled.Edit, size = 48.dp, desc = "Paneli düzenle") { a.enterEdit() }
+        Spacer(Modifier.width(8.dp))
+        RoundIconButton(Icons.Filled.Tune, size = 48.dp, desc = "Hızlı ayarlar") { a.open(Screen.Quick) }
+    }) {
         LazyVerticalGrid(GridCells.Adaptive(168.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(bottom = 24.dp)) {
             groups.forEach { (name, tiles) ->
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { SectionTitle(name) }
                 items(tiles) { t ->
-                    FlatKey(Modifier.fillMaxWidth().height(68.dp), color = p.surface, border = p.stroke, fill = true, onClick = t.act) {
+                    FlatKey(Modifier.fillMaxWidth().height(84.dp), color = p.surface, border = p.stroke, fill = true, onClick = t.act) {
                         Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(t.icon, null, tint = if (t.title == "Acil durum") p.danger else p.text, modifier = Modifier.size(26.dp))
+                            Icon(t.icon, null, tint = if (t.title == "Acil durum") p.danger else p.text, modifier = Modifier.size(30.dp))
                             Spacer(Modifier.width(14.dp))
-                            Text(t.title, color = p.text, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2)
+                            Text(t.title, color = p.text, fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 2)
                         }
                     }
                 }
@@ -161,11 +140,11 @@ fun TripsScreen() {
     }
     ScreenScaffold("Sürüşlerim", onBack = a.back, actions = {
         RoundIconButton(Icons.Filled.FileOpen, size = 52.dp, desc = "GPX içe aktar") { gpxPick.launch(arrayOf("*/*")) }
-        Spacer(Modifier.width(8.dp))
-        RoundIconButton(Icons.Filled.Map, size = 52.dp, desc = "Geçtiğin yollar") { a.open(Screen.Heatmap) }
-        Spacer(Modifier.width(8.dp))
-        RoundIconButton(Icons.Filled.EmojiEvents, size = 52.dp, desc = "İstatistik") { a.open(Screen.Stats) }
     }) {
+        SettingsGroup {
+            SettingRow("İstatistik ve rozetler", null, Icons.Filled.EmojiEvents, onClick = { a.open(Screen.Stats) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
+            SettingRow("Geçtiğin yollar", "Bütün sürüşlerin tek haritada", Icons.Filled.Map, onClick = { a.open(Screen.Heatmap) }) { Icon(Icons.Filled.ChevronRight, null, tint = p.muted) }
+        }
         val week = Calc.period(trips, 7); val month = Calc.period(trips, 30)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatTile("Bu hafta", "%.0f".format(week.km), Modifier.weight(1f), "km")

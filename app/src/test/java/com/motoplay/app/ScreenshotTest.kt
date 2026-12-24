@@ -330,6 +330,15 @@ class ScreenshotTest {
         RideRepo.update { it.copy(risk = com.motoplay.app.ride.RoadRisk.NONE) }
     }
     @Config(qualifiers = "w412dp-h892dp-port-xhdpi")
+    @Test fun n18_ayar_arama() = show("77_ayar_arama") { SettingsScreen("kamera") }
+    @Test fun n20_bolum_guvenlik() = show("78_ayar_guvenlik") { SettingsPartScreen(SettingsSection.SAFETY) }
+    @Test fun n21_bolum_ekran() = show("79_ayar_ekran") { SettingsPartScreen(SettingsSection.SCREEN) }
+    @Test fun n22_bolum_bildirim() = show("80_ayar_bildirim") { SettingsPartScreen(SettingsSection.COMMS) }
+    @Config(qualifiers = "w412dp-h892dp-port-xhdpi")
+    @Test fun n23_bolum_surus() = show("81_ayar_surus_dikey") { SettingsPartScreen(SettingsSection.RIDE) }
+    @Config(qualifiers = "w412dp-h892dp-port-xhdpi")
+    @Test fun n24_hizli_dikey() = show("82_hizli_dikey") { QuickSettingsScreen() }
+    @Config(qualifiers = "w412dp-h892dp-port-xhdpi")
     @Test fun n11_uygulamalar_dikey() = show("70_uygulamalar_dikey") { AppsScreen() }
     @Test fun n12_sos() {
         com.motoplay.app.ride.Sos.preview(com.motoplay.app.ride.SosState(listOf(

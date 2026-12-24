@@ -156,4 +156,55 @@ class LogicTest {
         for (i in 1..8) z.add(20f * i, 1000L + i * 1000L)?.let { r = it }
         assertEquals(5000.0, r!!.toDouble(), 60.0)
     }
+
+    // ---------------- düşme algılama
+    private class Ride(val up: FloatArray) {
+        val d = FallDetector(); var t = 1_000_000L; val falls = ArrayList<FallDetector.Fall>()
+        fun go(sec: Int, speed: Float, u: FloatArray = up, still: Boolean = speed < 5f) = apply { repeat(sec) { t += 1000; d.tick(t, u[0], u[1], u[2], speed, still)?.let { falls.add(it) } } }
+        fun hit() = apply { d.onImpact(t, true) }
+    }
+    private val mounts = mapOf("dikey" to floatArrayOf(0f, 1f, 0f), "yatay" to floatArrayOf(1f, 0f, 0f), "ters yatay" to floatArrayOf(-1f, 0f, 0f), "düz" to floatArrayOf(0f, 0f, 1f))
+    /** Motor yana devrilince telefonun okuduğu yukarı yön: başlangıçtakine dik. */
+    private fun fallen(u: FloatArray) = if (u[2] > 0.5f) floatArrayOf(1f, 0f, 0f) else if (u[1] > 0.5f) floatArrayOf(-1f, 0f, 0f) else floatArrayOf(0f, 1f, 0f)
+
+    @Test fun isiktaDurmakAlarmVermez() = mounts.forEach { (n, u) ->
+        val r = Ride(u); repeat(10) { r.go(20, 50f).go(40, 0f) }
+        assertEquals(n, 0, r.falls.size)
+        assertEquals(n, 0, Ride(u).go(4, 30f).go(60, 0f).falls.size) // daha öğrenmeden durunca da
+    }
+
+    @Test fun devrilinceHerTutustaAlarmVerir() = mounts.forEach { (n, u) ->
+        val r = Ride(u).go(30, 60f).hit().go(2, 20f, fallen(u)).go(20, 0f, fallen(u))
+        assertEquals(n, 1, r.falls.size); assertEquals("Sert darbe ve devrilme", r.falls[0].kind)
+        val soft = Ride(u).go(30, 40f).go(2, 10f, fallen(u)).go(20, 0f, fallen(u)) // darbe eşiği aşılmadan kayma
+        assertEquals(n, 1, soft.falls.size); assertEquals("Motor yere yattı", soft.falls[0].kind)
+    }
+
+    @Test fun cukurAlarmVermez() {
+        val u = mounts.getValue("dikey")
+        assertEquals(0, Ride(u).go(30, 60f).hit().go(12, 50f).go(60, 0f).falls.size) // çukur, sürüş, ışık
+        assertEquals(0, Ride(u).go(30, 40f).hit().go(5, 10f).go(6, 0f).go(30, 40f).falls.size) // kısa duruş
+        assertEquals(1, Ride(u).go(30, 60f).hit().go(3, 10f).go(30, 0f).falls.size) // darbe ve hareketsizlik
+    }
+
+    @Test fun telefonuCikarmakAlarmVermez() {
+        val u = mounts.getValue("yatay")
+        assertEquals(0, Ride(u).go(30, 60f).go(12, 0f).go(60, 0f, floatArrayOf(0f, 0f, 1f)).falls.size)
+        // dikeyden yataya çevirip yola devam: yeni duruşu öğrenir, durunca alarm vermez
+        val r = Ride(mounts.getValue("dikey")).go(30, 60f).go(15, 0f).go(30, 0f, u).go(40, 50f, u).go(60, 0f, u)
+        assertEquals(0, r.falls.size); assertEquals(-90f, r.d.uprightTilt()!!, 1f)
+        assertEquals(1, r.go(20, 50f, u).hit().go(2, 10f, fallen(u)).go(20, 0f, fallen(u)).falls.size)
+    }
+
+    @Test fun yatisSifiriTelefonaUyar() {
+        assertEquals(0f, FallDetector.zeroPoint(0f, null, 12f), 0f)
+        assertEquals(-90f, FallDetector.zeroPoint(0f, null, -84f), 0f)
+        assertEquals(3f, FallDetector.zeroPoint(3f, 8f, 50f), 0f)
+        assertEquals(-88f, FallDetector.zeroPoint(3f, -88f, 0f), 0f)
+    }
+
+    @Test fun ayarAramasi() {
+        assertTrue(SearchText.matches("ISIK", "Işık")); assertTrue(SearchText.matches("hiz kamera", "Hız kamerası uyarısı")); assertTrue(SearchText.matches("DÜŞME", "Düşme algılama"))
+        assertFalse(SearchText.matches("müzik", "Hız kamerası"))
+    }
 }

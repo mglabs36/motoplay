@@ -86,12 +86,16 @@ object Dashcam {
 
     private var protectNext = 0
 
-    /** Kaza anında: süren ve bir önceki parça silinmesin. */
+    /** Kaza anında: süren ve önceki iki parça silinmesin. */
     fun protectCurrent() {
         val cur = current ?: return
         protectNext = 1
-        cur.parentFile?.listFiles()?.filter { it.name.endsWith(".mp4") && it != cur && !isProtected(it) }?.maxByOrNull { it.name }?.let { toggleProtect(it) }
+        cur.parentFile?.listFiles()?.filter { it.name.endsWith(".mp4") && it != cur }?.sortedByDescending { it.name }?.take(2)?.forEach { if (!isProtected(it)) toggleProtect(it) }
     }
+
+    internal var cutter: (() -> Unit)? = null
+    /** Süren parçayı kapatıp yenisine geçer (sert darbede). */
+    fun cut() { cutter?.invoke() }
 
     internal fun finished(f: File) {
         if (protectNext > 0) { protectNext--; if (!isProtected(f)) toggleProtect(f) }
@@ -170,6 +174,7 @@ class DashcamService : LifecycleService() {
         }
         lifecycleScope.launch { Dashcam.surface.collect { prev.setSurfaceProvider(it) } }
         segment(video)
+        Dashcam.cutter = { if (!closing) runCatching { rec?.stop() } }
         Dashcam.set { it.copy(recording = true, startedAt = System.currentTimeMillis(), error = null) }
     }
 
@@ -243,6 +248,7 @@ class DashcamService : LifecycleService() {
 
     override fun onDestroy() {
         closing = true
+        Dashcam.cutter = null
         runCatching { rec?.stop() }
         runCatching { provider?.unbindAll() }
         runCatching { effect?.close() }
